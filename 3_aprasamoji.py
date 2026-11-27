@@ -6,7 +6,7 @@ from sklearn.cluster import KMeans
 from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K_VALUES = [2, 3, 4, 5, 6]
-K_PLOT = [4, 5]
+K_PLOT_GROUPS = [[2, 3]]
 CLIP = 3.0
 
 pd.set_option("display.width", 250)
@@ -25,10 +25,11 @@ def median_profile(X, labels):
     return profile
 
 
-def plot_profiles(profiles, sizes, path):
-    fig, axes = plt.subplots(1, len(K_PLOT), figsize=(5.5 * len(K_PLOT), 7.5),
-                             sharey=True, layout="constrained")
-    for ax, k in zip(axes, K_PLOT):
+def plot_profiles(ks, profiles, sizes, path):
+    fig, axes = plt.subplots(1, len(ks), figsize=(5.5 * len(ks), 7.5),
+                             sharey=True, layout="constrained", squeeze=False)
+    axes = axes.ravel()
+    for ax, k in zip(axes, ks):
         values = profiles[k].to_numpy()
         im = ax.imshow(np.clip(values, -CLIP, CLIP), cmap="RdBu_r",
                        vmin=-CLIP, vmax=CLIP, aspect="auto")
@@ -70,9 +71,11 @@ def main():
 
     csv_path = CSV_DIR / "3_aprasomosios_medianos.csv"
     pd.concat(rows).to_csv(csv_path, index=False)
-    img_path = IMG_DIR / f"3_aprasomosios_k{K_PLOT[0]}_k{K_PLOT[-1]}.png"
-    plot_profiles(profiles, sizes, img_path)
-    print(f"\nIssaugota: {csv_path.name}, {img_path.name}")
+    print(f"\nIssaugota: {csv_path.name}")
+    for ks in K_PLOT_GROUPS:
+        img_path = IMG_DIR / f"3_aprasomosios_k{ks[0]}_k{ks[-1]}.png"
+        plot_profiles(ks, profiles, sizes, img_path)
+        print(f"Issaugota: {img_path.name}")
 
 
 if __name__ == "__main__":

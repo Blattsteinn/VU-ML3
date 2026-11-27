@@ -11,7 +11,7 @@ from sklearn.metrics.cluster import pair_confusion_matrix
 
 from common import CSV_DIR, load_B
 
-K = 4
+K = 2
 N_COMP = 5
 
 

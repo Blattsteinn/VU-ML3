@@ -3,7 +3,7 @@ import pandas as pd
 
 from common import CSV_DIR
 
-K = 4
+K = 2
 SOURCES = {
     "5_kmeans_labels_tsne.csv": ["tsne_5d", "tsne_2d"],
     "5_kmeans_labels_pca.csv": ["pca_5d", "pca_2d"],
@@ -36,6 +36,9 @@ def main():
             print(f"{NAMES[column]}: su originalia erdve sutampa {same} is {total} objektu ({pct:.1f} %)")
             print("eilutes - originalios erdves klasteriai, stulpeliai - sumazintos erdves klasteriai")
             print(table.to_string())
+            moved = labels["original"] != labels[column]
+            print(f"objektai, pakeite klasteri ({int(moved.sum())}), pagal klase:")
+            print(pd.crosstab(labels.loc[moved, "class"], [labels.loc[moved, "original"], labels.loc[moved, column]]).to_string())
             print()
     summary = pd.DataFrame(rows)
     summary.to_csv(CSV_DIR / "5_kmeans_agreement.csv", index=False)

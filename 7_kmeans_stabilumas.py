@@ -12,11 +12,11 @@ from sklearn.metrics import (
 )
 from sklearn.metrics.cluster import pair_confusion_matrix
 
-from common import CSV_DIR, IMG_DIR, N_SAMPLES, load_B, load_B_sample
+from common import CSV_DIR, IMG_DIR, N_SAMPLES, RANDOM_STATE, load_B, load_B_sample
 
-K = 4
-INIT = "random_coords"
-SEED = 4
+K = 2
+INIT = "random_partition"
+SEED = RANDOM_STATE
 MAX_ITER = 300
 PARAMS = f"k = {K}, init = {INIT}, random_state = {SEED}"
 EXTERNAL = ["ARI", "NMI", "Jaccard"]
@@ -38,16 +38,24 @@ def update_centers(Xv, labels, centers):
     return new_centers
 
 
-def initial_centers(Xv, rng):
+def initial_centers(Xv, init, rng):
     while True:
-        centers = rng.uniform(Xv.min(axis=0), Xv.max(axis=0), size=(K, Xv.shape[1]))
-        if len(np.unique(assign(Xv, centers))) == K:
-            return centers
+        if init == "random_coords":
+            centers = rng.uniform(Xv.min(axis=0), Xv.max(axis=0), size=(K, Xv.shape[1]))
+            labels = assign(Xv, centers)
+        else:
+            labels = rng.integers(0, K, size=Xv.shape[0])
+            centers = None
+        if len(np.unique(labels)) == K:
+            break
+    if centers is None:
+        centers = update_centers(Xv, labels, np.zeros((K, Xv.shape[1])))
+    return centers
 
 
-def kmeans(Xv, seed):
+def kmeans(Xv, init, seed):
     rng = np.random.default_rng(seed)
-    centers = initial_centers(Xv, rng)
+    centers = initial_centers(Xv, init, rng)
     labels = None
     for _ in range(MAX_ITER):
         new_labels = assign(Xv, centers)
@@ -77,7 +85,7 @@ def compare_pair(la, lb):
 
 def main():
     X_full, _ = load_B()
-    reference = pd.Series(kmeans(X_full.to_numpy(), SEED), index=X_full.index)
+    reference = pd.Series(kmeans(X_full.to_numpy(), INIT, SEED), index=X_full.index)
 
     labels = []
     internal_rows = []
@@ -85,7 +93,7 @@ def main():
     for i in range(N_SAMPLES):
         X, _ = load_B_sample(i)
         Xv = X.to_numpy()
-        l = kmeans(Xv, SEED)
+        l = kmeans(Xv, INIT, SEED)
         labels.append(pd.Series(l, index=X.index))
         sizes = np.sort(np.bincount(l, minlength=K))[::-1]
         vs_reference = compare_pair(reference, labels[-1])

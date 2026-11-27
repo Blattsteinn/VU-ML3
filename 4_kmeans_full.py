@@ -10,10 +10,33 @@ from sklearn.metrics import (
 
 from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
 
-K = 4
+K = 2
 INITS = ["random_coords", "random_partition"]
 SEEDS = list(range(10)) + [RANDOM_STATE]
 MAX_ITER = 300
+PRINT_COLUMNS = {
+    "init": "inicializacija",
+    "n_iter": "iteracijos",
+    "init_redraws": "pakart_inicializacijos",
+    "silhouette": "siluetas",
+    "calinski_harabasz": "CH",
+    "davies_bouldin": "DB",
+    "sizes": "dydziai",
+    "partition_id": "suskirstymas",
+}
+PRINT_SUMMARY = {
+    "E_min": "E_min",
+    "E_median": "E_mediana",
+    "E_max": "E_maks",
+    "silhouette_median": "siluetas_mediana",
+    "silhouette_min": "siluetas_min",
+    "silhouette_max": "siluetas_maks",
+    "calinski_harabasz_median": "CH_mediana",
+    "davies_bouldin_median": "DB_mediana",
+    "n_iter_median": "iteraciju_mediana",
+    "distinct_partitions": "skirtingu_suskirstymu",
+    "init_redraws": "pakart_inicializaciju",
+}
 
 
 def assign(Xv, centers):
@@ -160,12 +183,12 @@ def main():
     summary.to_csv(CSV_DIR / "4_kmeans_init_summary.csv")
     plot_params(results)
 
-    print(results.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print(results.rename(columns=PRINT_COLUMNS).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print()
-    print("summary by init:")
-    print(summary.to_string(float_format=lambda v: f"{v:.4f}"))
+    print("apibendrinimas pagal inicializacija:")
+    print(summary.rename(index=PRINT_SUMMARY).rename_axis(columns="inicializacija").to_string(float_format=lambda v: f"{v:.4f}"))
     print()
-    print("runs:", len(results), "distinct partitions:", results["partition_id"].nunique())
+    print(f"paleidimu: {len(results)}, skirtingu suskirstymu: {results['partition_id'].nunique()}")
 
 
 if __name__ == "__main__":

@@ -2,15 +2,15 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.manifold import TSNE
+from scipy.spatial.distance import pdist
 from sklearn.metrics import silhouette_samples
 
 from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
 
-K = 4
-INIT = "random_coords"
-SEED = 4
-LOW_E = 16000
-GRID_SEEDS = [1, 2, 4, 8]
+K = 2
+INIT = "random_partition"
+SEED = RANDOM_STATE
+GRID_RUNS = [("random_partition", RANDOM_STATE), ("random_coords", 2)]
 COLORS = np.array(plt.get_cmap("tab10").colors)
 
 
@@ -34,33 +34,8 @@ def rank_labels(labels):
     return mapping[labels]
 
 
-def stains_split(labels, y):
-    ct = pd.crosstab(labels, y)
-    main = ct["Stains"].idxmax()
-    sizes = ct.sum(axis=1)
-    return pd.Series(
-        {
-            "stains_in_main_cluster_pct": 100 * ct.loc[main, "Stains"] / ct["Stains"].sum(),
-            "stains_main_cluster_size": sizes[main],
-            "stains_separated": sizes[main] != sizes.max(),
-        }
-    )
-
-
-def low_error_runs(results, labels, y):
-    low = results[(results["init"] == INIT) & (results["E"] < LOW_E)].copy()
-    split = low["random_state"].apply(lambda s: stains_split(labels[f"{INIT}_{s}"].to_numpy(), y))
-    low = pd.concat([low, split], axis=1)
-    columns = [
-        "random_state",
-        "E",
-        "silhouette",
-        "sizes",
-        "stains_in_main_cluster_pct",
-        "stains_main_cluster_size",
-        "stains_separated",
-    ]
-    return low[columns].sort_values("E")
+def fmt(value, digits):
+    return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
 
 
 def cluster_profile(Xv, labels, y):
@@ -74,19 +49,28 @@ def cluster_profile(Xv, labels, y):
     return share
 
 
+def cluster_spread(X, labels):
+    rows = []
+    for c in range(K):
+        members = X[labels == c]
+        iqr = members["X_Perimeter"].quantile(0.75) - members["X_Perimeter"].quantile(0.25)
+        rows.append({"cluster": c, "mean_distance": pdist(members.to_numpy()).mean(), "X_Perimeter_IQR": iqr})
+    return pd.DataFrame(rows).set_index("cluster").round(2)
+
+
 def plot_grid(coords, results, labels):
-    fig, axes = plt.subplots(2, 2, figsize=(10, 9.5))
-    for ax, seed in zip(axes.ravel(), GRID_SEEDS):
-        row = results[(results["init"] == INIT) & (results["random_state"] == seed)].iloc[0]
-        run_labels = rank_labels(labels[f"{INIT}_{seed}"].to_numpy())
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.5))
+    for ax, (init, seed) in zip(axes.ravel(), GRID_RUNS):
+        row = results[(results["init"] == init) & (results["random_state"] == seed)].iloc[0]
+        run_labels = rank_labels(labels[f"{init}_{seed}"].to_numpy())
         ax.scatter(coords[:, 0], coords[:, 1], c=COLORS[run_labels], s=5, linewidths=0)
         ax.set_title(
-            f"seed={seed}\nE={row['E']:.0f}, sil={row['silhouette']:.3f}\nsizes {row['sizes']}",
+            f"{init}, random_state = {seed}\nE = {fmt(row['E'], 0)}, siluetas = {fmt(row['silhouette'], 3)}\ndydžiai {row['sizes']}",
             fontsize=9,
         )
         ax.set_xticks([])
         ax.set_yticks([])
-    fig.suptitle(f"k-means, k={K}, init={INIT}:\nmažiausią paklaidą turintys paleidimai (t-SNE 2D projekcija)", fontsize=12)
+    fig.suptitle(f"k-means, k={K}: suskirstymai A ir B (t-SNE 2D projekcija)", fontsize=12)
     fig.tight_layout()
     fig.savefig(IMG_DIR / "4_kmeans_tsne_grid.png", dpi=130)
     plt.close(fig)
@@ -122,7 +106,6 @@ def main():
     labels = pd.read_csv(CSV_DIR / "4_kmeans_all_labels.csv")
     coords = tsne_coords(Xv)
 
-    low = low_error_runs(results, labels, y)
     chosen = rank_labels(labels[f"{INIT}_{SEED}"].to_numpy())
     error = results[(results["init"] == INIT) & (results["random_state"] == SEED)]["E"].iloc[0]
     profile = cluster_profile(Xv, chosen, y)
@@ -130,7 +113,6 @@ def main():
     class_in_cluster.index.name = "cluster"
     medians = (X.groupby(chosen).median() - X.median()).round(2).T
 
-    low.to_csv(CSV_DIR / "4_kmeans_low_error_runs.csv", index=False)
     profile.to_csv(CSV_DIR / "4_kmeans_class_share.csv")
     class_in_cluster.to_csv(CSV_DIR / "4_kmeans_class_in_cluster.csv")
     medians.to_csv(CSV_DIR / "4_kmeans_median_diff.csv")
@@ -139,19 +121,25 @@ def main():
     plot_grid(coords, results, labels)
     plot_chosen(coords, chosen, error)
 
-    print(f"{INIT} runs with E < {LOW_E}:")
-    print(low.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print(f"pasirinktas paleidimas: k = {K}, init = {INIT}, random_state = {SEED}, E = {error:.4f}")
     print()
-    print(f"chosen run: k = {K}, init = {INIT}, random_state = {SEED}, E = {error:.4f}")
+    print("klasiu dalis klasteriuose, % (eilutes suma 100), ir klasterio siluetas:")
+    print(profile.rename(columns={"size": "dydis", "size_pct": "dydis_proc", "silhouette": "siluetas"})
+          .rename_axis(index="klasteris", columns="klase").to_string())
     print()
-    print("class share inside each cluster, % (rows sum to 100), and cluster silhouette:")
-    print(profile.to_string())
+    print("klases objektu dalis klasteriuose, % (stulpelio suma 100):")
+    print(class_in_cluster.rename_axis(index="klasteris", columns="klase").to_string())
     print()
-    print("share of each class falling into each cluster, % (columns sum to 100):")
-    print(class_in_cluster.to_string())
+    partition_b = rank_labels(labels["random_coords_2"].to_numpy())
+    print("suskirstymas A (eilutes) ir suskirstymas B (stulpeliai):")
+    print(pd.crosstab(chosen, partition_b, rownames=["A"], colnames=["B"]).to_string())
     print()
-    print("feature median minus overall median (scaled units):")
-    print(medians.to_string())
+    print("klasteriu isbarstymas (vidutinis atstumas tarp objektu, X_Perimeter IQR):")
+    print(cluster_spread(X, chosen).rename(columns={"mean_distance": "vid_atstumas"})
+          .rename_axis("klasteris").to_string())
+    print()
+    print("pozymiu medianos nuokrypis nuo bendros medianos (IQR vienetais):")
+    print(medians.rename_axis(index="pozymis", columns="klasteris").to_string())
 
 
 if __name__ == "__main__":

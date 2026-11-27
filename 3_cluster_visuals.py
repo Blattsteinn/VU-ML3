@@ -26,7 +26,8 @@ def class_split(labels, y):
 
 
 def plot_group(ks, sizes_by_k, split_by_k):
-    fig, axes = plt.subplots(1, len(ks), figsize=(5.5 * len(ks), 4.8), sharey=True, layout="constrained")
+    fig, axes = plt.subplots(1, len(ks), figsize=(5.5 * len(ks), 4.8), sharey=True, layout="constrained", squeeze = False)
+    axes = axes.ravel()
     for ax, k in zip(axes, ks):
         split = split_by_k[k]
         sizes = sizes_by_k[k]
@@ -47,7 +48,7 @@ def plot_group(ks, sizes_by_k, split_by_k):
     path = IMG_DIR / f"3_section_class_split_k{ks[0]}_k{ks[-1]}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
-    print(f"Saved {path.name}")
+    print(f"Issaugota: {path.name}")
 
 
 def main():
@@ -67,10 +68,10 @@ def main():
         print("\n" + "=" * 70)
         print(f"k = {k}")
         print("=" * 70)
-        print("\nCluster sizes:")
-        print(sizes)
+        print("\nKlasteriu dydziai:")
+        print(sizes.rename(columns={"count": "kiekis", "percent": "proc"}).rename_axis("klasteris"))
         print("\nKlasiu pasiskirstymas k-means klasteriuose, %")
-        print(split)
+        print(split.rename_axis(index="klase", columns="klasteris"))
 
         sizes_rows.append(sizes.reset_index().assign(k=k)[["k", "cluster", "count", "percent"]])
         long = split.rename_axis(index="class", columns="cluster").stack().rename("percent").reset_index()
@@ -79,7 +80,7 @@ def main():
 
     pd.concat(sizes_rows).to_csv(CSV_DIR / "3_section_class_split_sizes.csv", index=False)
     pd.concat(split_rows).to_csv(CSV_DIR / "3_section_class_split.csv", index=False)
-    print("\nSaved 3_section_class_split_sizes.csv and 3_section_class_split.csv")
+    print("\nIssaugota: 3_section_class_split_sizes.csv ir 3_section_class_split.csv")
 
     for group in K_GROUPS:
         plot_group(group, sizes_by_k, split_by_k)

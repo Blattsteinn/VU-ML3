@@ -36,14 +36,14 @@ def plot_elbow(df, path):
 def main():
     X, _ = load_B()
     df = elbow(X.to_numpy())
-    print(df.to_string(index=False, float_format=lambda v: f"{v:.1f}"))
+    print(df.rename(columns={"decrease": "sumazejimas"}).to_string(index=False, float_format=lambda v: f"{v:.1f}"))
 
     csv_path = CSV_DIR / "3_section_elbow.csv"
     df.to_csv(csv_path, index=False)
     img_path = IMG_DIR / "3_section_elbow.png"
     plot_elbow(df, img_path)
-    print(f"Table: {csv_path.name}")
-    print(f"Plot: {img_path.name}")
+    print(f"Lentele: {csv_path.name}")
+    print(f"Grafikas: {img_path.name}")
 
 
 if __name__ == "__main__":

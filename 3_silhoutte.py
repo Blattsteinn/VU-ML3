@@ -69,24 +69,24 @@ def plot_samples(X, k):
     fig.savefig(IMG_DIR / f"3_section_silhouette_k{k}.png", dpi=150)
     plt.close(fig)
 
-    print(f"\nSilhouette by cluster, k = {k}")
+    print(f"\nSiluetas pagal klasteri, k = {k}")
     for c in range(k):
         cluster_values = values[labels == c]
         negative = (cluster_values < 0).mean() * 100
-        print(f"Cluster {c}: n = {len(cluster_values)}, "
-              f"avg = {cluster_values.mean():.3f}, negative = {negative:.1f}%")
-    print(f"All objects: avg = {avg:.3f}, negative = {(values < 0).mean() * 100:.1f}%")
+        print(f"Klasteris {c}: n = {len(cluster_values)}, "
+              f"vidurkis = {cluster_values.mean():.3f}, neigiami = {negative:.1f}%")
+    print(f"Visi objektai: vidurkis = {avg:.3f}, neigiami = {(values < 0).mean() * 100:.1f}%")
 
 
 def main():
     X, _ = load_B()
 
     results = average_silhouettes(X)
-    print("Average silhouette by k")
-    print(results.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print("Vidutinis siluetas pagal k")
+    print(results.rename(columns={"avg_silhouette": "vid_siluetas"}).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
 
     best_k = plot_average(results)
-    print(f"\nBest k by average silhouette: {best_k}")
+    print(f"\nGeriausias k pagal vidutini silueta: {best_k}")
 
     plot_samples(X, K_CHOSEN)
 

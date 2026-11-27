@@ -4,14 +4,13 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from scipy.optimize import linear_sum_assignment
 from sklearn.decomposition import PCA
-from sklearn.manifold import TSNE
 
 from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
 
-K = 4
+K = 2
 MAX_ITER = 300
-INIT = "random_coords"
-SEED = 4
+INIT = "random_partition"
+SEED = RANDOM_STATE
 N_COMP = 5
 TOP_LOADINGS = 3
 COLORS = np.array(plt.get_cmap("tab10").colors)
@@ -74,17 +73,6 @@ def rank_labels(labels):
     return mapping[labels]
 
 
-def tsne_2d(Xv):
-    path = CSV_DIR / "4_tsne_2d.csv"
-    if path.exists():
-        coords = pd.read_csv(path).to_numpy()
-        if coords.shape[0] == Xv.shape[0]:
-            return coords
-    coords = TSNE(n_components=2, perplexity=30, init="pca", random_state=RANDOM_STATE).fit_transform(Xv)
-    pd.DataFrame(coords, columns=["tsne1", "tsne2"]).to_csv(path, index=False)
-    return coords
-
-
 def pca_space(X):
     pca = PCA(n_components=N_COMP).fit(X.to_numpy())
     coords = pca.transform(X.to_numpy())
@@ -105,36 +93,50 @@ def align_to(ref, labels):
 
 
 def print_loadings(ratio, loadings):
-    print("PCA 5D explained variance:")
+    print("PCA 5D paaiskinta dispersija:")
     cumulative = np.cumsum(ratio)
     for i, name in enumerate(loadings.index):
         row = loadings.loc[name]
         top = row.reindex(row.abs().sort_values(ascending=False).index)[:TOP_LOADINGS]
         parts = ", ".join(f"{f} ({w:+.2f})" for f, w in top.items())
-        print(f"  {name}: {ratio[i] * 100:5.1f} %  cumulative {cumulative[i] * 100:5.1f} %  top: {parts}")
+        print(f"  {name}: {ratio[i] * 100:5.1f} %  suma {cumulative[i] * 100:5.1f} %  svarbiausi pozymiai: {parts}")
     print()
 
 
-def plot_grid(coords, labels_by_space):
+def plot_grid(coords, labels_by_space, ratio):
     fig, axes = plt.subplots(1, len(labels_by_space), figsize=(5.2 * len(labels_by_space), 5.0))
     for ax, (space, labels) in zip(axes, labels_by_space.items()):
         ax.scatter(coords[:, 0], coords[:, 1], c=COLORS[labels], s=6, linewidths=0)
         sizes = "/".join(str(n) for n in np.bincount(labels, minlength=K))
         ax.set_title(f"{space}\nklasterių dydžiai {sizes}", fontsize=11)
-        ax.set_xticks([])
-        ax.set_yticks([])
+        ax.set_xlabel(f"PC1 ({ratio[0] * 100:.1f} %)")
+        ax.set_ylabel(f"PC2 ({ratio[1] * 100:.1f} %)")
     handles = [
         Line2D([], [], marker="o", linestyle="", color=COLORS[c], label=f"{c} klasteris")
         for c in range(K)
     ]
     fig.legend(handles=handles, loc="lower center", ncol=K, frameon=False)
     fig.suptitle(
-        f"k-means (k = {K}, init={INIT}, random_state = {SEED}). t-SNE 2D projekcija",
+        f"k-means (k = {K}, init={INIT}, random_state = {SEED}). PCA 2D projekcija",
         fontsize=13,
     )
     fig.tight_layout(rect=(0, 0.06, 1, 0.95))
     fig.savefig(IMG_DIR / "5_kmeans_pca_5d_2d.png", dpi=150)
     plt.close(fig)
+
+
+def seed_check(spaces):
+    print(f"{INIT} su random_state 0-9 ir 42, skirtingi rezultatai kiekvienoje erdveje:")
+    for space, data in spaces.items():
+        results = {}
+        for seed in list(range(10)) + [RANDOM_STATE]:
+            labels, _, error, _, _ = kmeans(data, INIT, seed)
+            key = (round(error, 1), "/".join(str(n) for n in sorted(np.bincount(labels, minlength=K), reverse=True)))
+            results.setdefault(key, []).append(seed)
+        print(f"  {space}: skirtingu rezultatu {len(results)}")
+        for (error, sizes), seeds in sorted(results.items()):
+            print(f"    E = {error}  dydziai {sizes}  random_state {seeds}")
+    print()
 
 
 def main():
@@ -145,7 +147,7 @@ def main():
     print_loadings(ratio, loadings)
 
     spaces = {
-        "Original (17D)": Xv,
+        "Originali (17D)": Xv,
         "PCA 5D": pca_coords,
         "PCA 2D": pca_coords[:, :2],
     }
@@ -161,18 +163,25 @@ def main():
             labels = align_to(reference, labels)
         labels_by_space[space] = labels
         same = int((labels == reference).sum())
-        print(f"{space}: E = {error:.2f}  n_iter = {n_iter}  init_redraws = {redraws}")
-        print(f"  sizes: {np.bincount(labels, minlength=K).tolist()}")
-        print(f"  same cluster as original: {same} of {len(labels)} ({same / len(labels) * 100:.1f} %)")
+        print(f"{space}: E = {error:.2f}  iteraciju = {n_iter}  pakartotiniu inicializaciju = {redraws}")
+        print(f"  klasteriu dydziai: {np.bincount(labels, minlength=K).tolist()}")
+        print(f"  sutampa su originalia erdve: {same} is {len(labels)} ({same / len(labels) * 100:.1f} %)")
         share = pd.crosstab(labels, y, normalize="index") * 100
-        share.index.name = "cluster"
-        print("  class share inside each cluster, % (rows sum to 100):")
+        share.index.name = "klasteris"
+        share.columns.name = "klase"
+        print("  klasiu dalis klasteriuose, % (eilutes suma 100):")
         print(share.round(1).to_string())
         print()
 
+    seed_check(spaces)
+
+    for space in ["PCA 5D", "PCA 2D"]:
+        pc1 = pd.Series(pca_coords[:, 0]).groupby(labels_by_space[space])
+        print(f"{space} PC1 pagal klasteri: min {pc1.min().round(2).tolist()}, maks {pc1.max().round(2).tolist()}")
+
     out = pd.DataFrame(
         {
-            "original": labels_by_space["Original (17D)"],
+            "original": labels_by_space["Originali (17D)"],
             "pca_5d": labels_by_space["PCA 5D"],
             "pca_2d": labels_by_space["PCA 2D"],
             "class": y,
@@ -180,7 +189,7 @@ def main():
     )
     out.to_csv(CSV_DIR / "5_kmeans_labels_pca.csv", index=False)
 
-    plot_grid(tsne_2d(Xv), {s: labels_by_space[s] for s in ["PCA 5D", "PCA 2D"]})
+    plot_grid(pca_coords[:, :2], {s: labels_by_space[s] for s in ["PCA 5D", "PCA 2D"]}, ratio)
 
 
 if __name__ == "__main__":
