@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.cluster import KMeans
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K_GROUPS = [[2, 3], [4, 5], [6]]
 
@@ -78,8 +78,8 @@ def main():
         long.insert(0, "k", k)
         split_rows.append(long)
 
-    pd.concat(sizes_rows).to_csv(CSV_DIR / "3_section_class_split_sizes.csv", index=False)
-    pd.concat(split_rows).to_csv(CSV_DIR / "3_section_class_split.csv", index=False)
+    pd.concat(sizes_rows).to_csv(REZ_DIR / "3_section_class_split_sizes.csv", index=False)
+    pd.concat(split_rows).to_csv(REZ_DIR / "3_section_class_split.csv", index=False)
     print("\nIssaugota: 3_section_class_split_sizes.csv ir 3_section_class_split.csv")
 
     for group in K_GROUPS:

@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.cluster import KMeans
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K_RANGE = range(1, 11)
 
@@ -38,7 +38,7 @@ def main():
     df = elbow(X.to_numpy())
     print(df.rename(columns={"decrease": "sumazejimas"}).to_string(index=False, float_format=lambda v: f"{v:.1f}"))
 
-    csv_path = CSV_DIR / "3_section_elbow.csv"
+    csv_path = REZ_DIR / "3_section_elbow.csv"
     df.to_csv(csv_path, index=False)
     img_path = IMG_DIR / "3_section_elbow.png"
     plot_elbow(df, img_path)

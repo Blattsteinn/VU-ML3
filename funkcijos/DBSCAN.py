@@ -13,7 +13,7 @@ from sklearn.metrics import (
 from sklearn.metrics.cluster import contingency_matrix
 from sklearn.neighbors import NearestNeighbors
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import CSV_DIR, REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 EPS_FACTORS = (0.75, 0.9, 1.0, 1.1, 1.25)
 EPS_8 = (2.14,2.15,2.176,2.20,2.30)
@@ -21,7 +21,7 @@ MIN_SAMPLES_VALUES = (3, 4, 5, 6, 7, 8, 9)
 COMPOSITION_PARAMETERS = ((8, 2.176),)
 REFERENCE_PARAMETERS = (8, 2.176)
 KNEE_PLOT_FILE = IMG_DIR / "DBSCAN_k_distance.png"
-TSNE_COORDS_FILE = CSV_DIR / "DBSCAN_tsne_2d.csv"
+TSNE_COORDS_FILE = REZ_DIR / "DBSCAN_tsne_2d.csv"
 TSNE_GRID_FILE = IMG_DIR / "DBSCAN_tsne_24_visualizations.png"
 COMPOSITION_HEATMAP_FILE = IMG_DIR / "DBSCAN_cluster_composition_heatmap.png"
 CLASS_DISTRIBUTION_HEATMAP_FILE = (
@@ -235,8 +235,8 @@ def run_fixed_eps_experiments(Xv, eps_values, min_samples, reference_labels):
 # duomenu pavertimas i t-SNE koordinates
 def tsne_coordinates(Xv):
     Xv = validate_features(Xv)
-    if TSNE_COORDS_FILE.exists():
-        coords = pd.read_csv(TSNE_COORDS_FILE).to_numpy()
+    if (CSV_DIR / TSNE_COORDS_FILE.name).exists():
+        coords = pd.read_csv(CSV_DIR / TSNE_COORDS_FILE.name).to_numpy()
         if coords.shape == (len(Xv), 2):
             return coords
 
@@ -470,14 +470,14 @@ def main():
     reference_labels = original_reference_labels(Xv)
     results, labels, curves = run_experiments(Xv, reference_labels)
     plot_k_distance_curves(curves)
-    results.to_csv(CSV_DIR / "DBSCAN_experiments.csv", index=False)
-    labels.to_csv(CSV_DIR / "DBSCAN_all_labels.csv", index=False)
+    results.to_csv(REZ_DIR / "DBSCAN_experiments.csv", index=False)
+    labels.to_csv(REZ_DIR / "DBSCAN_all_labels.csv", index=False)
 
     eps8_results, eps8_labels = run_fixed_eps_experiments(
         Xv, EPS_8, min_samples=8, reference_labels=reference_labels
     )
-    eps8_results.to_csv(CSV_DIR / "DBSCAN_min_samples_8_eps8_experiments.csv", index=False)
-    eps8_labels.to_csv(CSV_DIR / "DBSCAN_min_samples_8_eps8_labels.csv", index=False)
+    eps8_results.to_csv(REZ_DIR / "DBSCAN_min_samples_8_eps8_experiments.csv", index=False)
+    eps8_labels.to_csv(REZ_DIR / "DBSCAN_min_samples_8_eps8_labels.csv", index=False)
 
     composition_tsne_plots = []
     for min_samples, eps in COMPOSITION_PARAMETERS:
@@ -524,8 +524,8 @@ def main():
     print(summary.to_string(float_format=lambda value: f"{value:.4f}"))
     print()
     print(f"Saved k-distance plot to {KNEE_PLOT_FILE}")
-    print(f"Saved metrics to {CSV_DIR / 'DBSCAN_experiments.csv'}")
-    print(f"Saved labels to {CSV_DIR / 'DBSCAN_all_labels.csv'}")
+    print(f"Saved metrics to {REZ_DIR / 'DBSCAN_experiments.csv'}")
+    print(f"Saved labels to {REZ_DIR / 'DBSCAN_all_labels.csv'}")
     print(f"Saved cluster composition heatmap to {composition_heatmap}")
     print(f"Saved class distribution heatmap to {class_distribution_heatmap}")
     print(f"Saved {len(composition_tsne_plots)} composition-parameter t-SNE plots:")
@@ -535,8 +535,8 @@ def main():
     print()
     print("Separate min_samples=8 EPS_8 experiments:")
     print(eps8_results.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
-    print(f"Saved separate metrics to {CSV_DIR / 'DBSCAN_min_samples_8_eps8_experiments.csv'}")
-    print(f"Saved separate labels to {CSV_DIR / 'DBSCAN_min_samples_8_eps8_labels.csv'}")
+    print(f"Saved separate metrics to {REZ_DIR / 'DBSCAN_min_samples_8_eps8_experiments.csv'}")
+    print(f"Saved separate labels to {REZ_DIR / 'DBSCAN_min_samples_8_eps8_labels.csv'}")
 
 
 if __name__ == "__main__":

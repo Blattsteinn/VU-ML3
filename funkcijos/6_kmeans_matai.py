@@ -9,7 +9,7 @@ from sklearn.metrics import (
 )
 from sklearn.metrics.cluster import pair_confusion_matrix
 
-from common import CSV_DIR, load_B
+from common import CSV_DIR, REZ_DIR, load_B
 
 K = 2
 N_COMP = 5
@@ -75,7 +75,7 @@ def build_table(spaces, labels):
 def main():
     X, _ = load_B()
     table = build_table(load_spaces(X), load_labels())
-    table.to_csv(CSV_DIR / "6_kmeans_metrics.csv", index=False)
+    table.to_csv(REZ_DIR / "6_kmeans_metrics.csv", index=False)
     with pd.option_context("display.width", 200, "display.max_columns", None):
         print(table.to_string(index=False))
 

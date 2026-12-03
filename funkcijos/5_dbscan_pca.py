@@ -5,15 +5,11 @@ from matplotlib.colors import ListedColormap
 from sklearn.cluster import DBSCAN as DBSCANModel
 from sklearn.decomposition import PCA
 
-from DBSCAN import original_reference_labels, run_experiments, validate_features
-from common import CSV_DIR, IMG_DIR, load_B
+from DBSCAN import estimate_knee_eps, validate_features
+from common import REZ_DIR, IMG_DIR, load_B
 
 N_COMP = 5
-PLOT_CONFIGS = (
-    ("pca_2d", 6, 0.592),
-    ("pca_5d", 9, 1.007),
-)
-COMPOSITION_CONFIGS = PLOT_CONFIGS
+MIN_SAMPLES = 8
 
 
 def pca_space(X):
@@ -23,11 +19,11 @@ def pca_space(X):
     names = [f"PC{i + 1}" for i in range(N_COMP)]
 
     pd.DataFrame(coords[:, :2], columns=names[:2]).to_csv(
-        CSV_DIR / "5_pca_2d.csv", index=False
+        REZ_DIR / "5_pca_2d.csv", index=False
     )
-    pd.DataFrame(coords, columns=names).to_csv(CSV_DIR / "5_pca_5d.csv", index=False)
+    pd.DataFrame(coords, columns=names).to_csv(REZ_DIR / "5_pca_5d.csv", index=False)
     loadings = pd.DataFrame(pca.components_, index=names, columns=X.columns)
-    loadings.to_csv(CSV_DIR / "5_pca_loadings.csv", float_format="%.4f")
+    loadings.to_csv(REZ_DIR / "5_pca_loadings.csv", float_format="%.4f")
     return coords
 
 
@@ -80,19 +76,17 @@ def plot_clusters(ax, coords, labels, space, min_samples, eps):
     return len(cluster_labels), int(noise.sum())
 
 
-def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
+def print_cluster_composition(spaces, clusterizations, y):
     y = np.asarray(y)
     if y.ndim != 1:
         raise ValueError("y must be one-dimensional.")
-    if not configs:
-        raise ValueError("At least one DBSCAN composition config is required.")
 
     classes = sorted(np.unique(y))
-    for space, min_samples, eps in configs:
-        Xv = validate_features(spaces[space])
+    for space, coords in spaces.items():
+        Xv = validate_features(coords)
         if len(y) != len(Xv):
             raise ValueError("y must have one class label for each row in X.")
-        labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(Xv)
+        labels, eps = clusterizations[space]
         cluster_ids = sorted(label for label in np.unique(labels) if label != -1)
         row_ids = cluster_ids + ([-1] if np.any(labels == -1) else [])
         counts = pd.crosstab(
@@ -114,7 +108,7 @@ def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
             + class_distribution.round(1).astype(str)
         )
         print(
-            f"\n{space}: min_samples={min_samples}, eps={eps:g}; "
+            f"\n{space}: min_samples={MIN_SAMPLES}, eps={eps:g}; "
             f"{len(cluster_ids)} clusters, {int(np.sum(labels == -1))} noise"
         )
         print(
@@ -126,31 +120,25 @@ def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
 
 def main():
     X, y = load_B()
-    reference_labels = original_reference_labels(X.to_numpy())
     pca_coords = pca_space(X)
     spaces = {
         "pca_2d": pca_coords[:, :2],
         "pca_5d": pca_coords,
     }
 
+    clusterizations = {}
     for name, data in spaces.items():
-        results, labels, _ = run_experiments(data, reference_labels)
-        results.to_csv(CSV_DIR / f"5_dbscan_{name}_experiments.csv", index=False)
-        labels.to_csv(CSV_DIR / f"5_dbscan_{name}_labels.csv", index=False)
-        print(
-            f"Saved {name} experiments and labels "
-            f"({len(results)} parameter pairs)."
-        )
+        eps, _ = estimate_knee_eps(data, MIN_SAMPLES)
+        labels = DBSCANModel(eps=eps, min_samples=MIN_SAMPLES).fit_predict(data)
+        clusterizations[name] = (labels, eps)
 
     fig, axes = plt.subplots(
-        1, len(PLOT_CONFIGS), figsize=(9 * len(PLOT_CONFIGS), 7), squeeze=False
+        1, len(spaces), figsize=(9 * len(spaces), 7), squeeze=False
     )
-    for ax, (space, min_samples, eps) in zip(axes.flat, PLOT_CONFIGS):
-        labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(
-            spaces[space]
-        )
+    for ax, (space, data) in zip(axes.flat, spaces.items()):
+        labels, eps = clusterizations[space]
         n_clusters, noise_count = plot_clusters(
-            ax, spaces[space], labels, space, min_samples, eps
+            ax, data, labels, space, MIN_SAMPLES, eps
         )
         print(
             f"{space}: {n_clusters} clusters, "
@@ -162,7 +150,7 @@ def main():
     plt.close(fig)
     print(f"Saved combined plot to {output_path}.")
 
-    print_cluster_composition(spaces, y)
+    print_cluster_composition(spaces, clusterizations, y)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from common import CSV_DIR
+from common import CSV_DIR, REZ_DIR
 
 K = 2
 SOURCES = {
@@ -41,7 +41,7 @@ def main():
             print(pd.crosstab(labels.loc[moved, "class"], [labels.loc[moved, "original"], labels.loc[moved, column]]).to_string())
             print()
     summary = pd.DataFrame(rows)
-    summary.to_csv(CSV_DIR / "5_kmeans_agreement.csv", index=False)
+    summary.to_csv(REZ_DIR / "5_kmeans_agreement.csv", index=False)
     print(summary.to_string(index=False))
 
 

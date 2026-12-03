@@ -5,22 +5,18 @@ from matplotlib.colors import ListedColormap
 from sklearn.cluster import DBSCAN as DBSCANModel
 from sklearn.manifold import TSNE
 
-from DBSCAN import original_reference_labels, run_experiments, validate_features
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from DBSCAN import estimate_knee_eps, validate_features
+from common import CSV_DIR, REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 N_COMP = 5
-PLOT_CONFIGS = (
-    ("tsne_2d", 3, 1.127),
-    ("tsne_5d", 3, 0.768),
-    ("tsne_5d", 9, 2.115),
-)
-COMPOSITION_CONFIGS = PLOT_CONFIGS
+MIN_SAMPLES = 8
 
 
 def tsne_space(Xv, n_components):
-    path = CSV_DIR / f"5_tsne_{n_components}d.csv"
-    if path.exists():
-        coords = pd.read_csv(path).to_numpy(dtype=float)
+    # skaitoma is csv/ (jei jau sugeneruota), naujai apskaiciuota rasoma i rezultatai/
+    path = REZ_DIR / f"5_tsne_{n_components}d.csv"
+    if (CSV_DIR / path.name).exists():
+        coords = pd.read_csv(CSV_DIR / path.name).to_numpy(dtype=float)
         if coords.shape == (Xv.shape[0], n_components) and np.isfinite(coords).all():
             return coords
 
@@ -39,7 +35,7 @@ def tsne_space(Xv, n_components):
     return coords
 
 
-def plot_clusters(coords, labels, space, min_samples, eps):
+def plot_clusters(ax, coords, labels, space, min_samples, eps):
     noise = labels == -1
     cluster_labels = sorted(
         np.unique(labels[~noise]),
@@ -47,7 +43,6 @@ def plot_clusters(coords, labels, space, min_samples, eps):
     )
     dimension = "2D" if space == "tsne_2d" else "5D"
 
-    fig, ax = plt.subplots(figsize=(9, 7))
     if cluster_labels:
         color_by_cluster = {
             label: index for index, label in enumerate(cluster_labels)
@@ -82,34 +77,31 @@ def plot_clusters(coords, labels, space, min_samples, eps):
             linewidths=0.5,
         )
 
+    title = (
+        "t-SNE 2D clusters"
+        if dimension == "2D"
+        else "t-SNE 5D clusters on 2D t-SNE layout"
+    )
     ax.set_title(
-        f"t-SNE {dimension}: min_samples={min_samples}, eps={eps:g}\n"
+        f"{title}: min_samples={min_samples}, eps={eps:g}\n"
         f"{len(cluster_labels)} clusters, {int(noise.sum())} noise"
     )
     ax.set_xlabel("t-SNE 1")
     ax.set_ylabel("t-SNE 2")
-    fig.tight_layout()
-    output_path = IMG_DIR / (
-        f"5_dbscan_{space}_ms{min_samples}_eps_{eps:.3f}.png"
-    )
-    fig.savefig(output_path, dpi=150)
-    plt.close(fig)
-    return output_path, len(cluster_labels), int(noise.sum())
+    return len(cluster_labels), int(noise.sum())
 
 
-def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
+def print_cluster_composition(spaces, clusterizations, y):
     y = np.asarray(y)
     if y.ndim != 1:
         raise ValueError("y must be one-dimensional.")
-    if not configs:
-        raise ValueError("At least one DBSCAN composition config is required.")
 
     classes = sorted(np.unique(y))
-    for space, min_samples, eps in configs:
-        Xv = validate_features(spaces[space])
+    for space, coords in spaces.items():
+        Xv = validate_features(coords)
         if len(y) != len(Xv):
             raise ValueError("y must have one class label for each row in X.")
-        labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(Xv)
+        labels, eps = clusterizations[space]
         cluster_ids = sorted(label for label in np.unique(labels) if label != -1)
         row_ids = cluster_ids + ([-1] if np.any(labels == -1) else [])
         counts = pd.crosstab(
@@ -132,7 +124,7 @@ def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
             + class_distribution.round(1).astype(str)
         )
         print(
-            f"\n{space}: min_samples={min_samples}, eps={eps:g}; "
+            f"\n{space}: min_samples={MIN_SAMPLES}, eps={eps:g}; "
             f"{len(cluster_ids)} clusters, {int(np.sum(labels == -1))} noise"
         )
         print(
@@ -145,34 +137,37 @@ def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
 def main():
     X, y = load_B()
     Xv = validate_features(X.to_numpy())
-    reference_labels = original_reference_labels(Xv)
     spaces = {
         "tsne_2d": tsne_space(Xv, 2),
         "tsne_5d": tsne_space(Xv, N_COMP),
     }
 
+    clusterizations = {}
     for name, data in spaces.items():
-        results, labels, _ = run_experiments(data, reference_labels)
-        results.to_csv(CSV_DIR / f"5_dbscan_{name}_experiments.csv", index=False)
-        labels.to_csv(CSV_DIR / f"5_dbscan_{name}_labels.csv", index=False)
-        print(
-            f"Saved {name} experiments and labels "
-            f"({len(results)} parameter pairs)."
-        )
+        eps, _ = estimate_knee_eps(data, MIN_SAMPLES)
+        labels = DBSCANModel(eps=eps, min_samples=MIN_SAMPLES).fit_predict(data)
+        clusterizations[name] = (labels, eps)
 
-    for space, min_samples, eps in PLOT_CONFIGS:
-        labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(
-            spaces[space]
-        )
-        output_path, n_clusters, noise_count = plot_clusters(
-            spaces[space], labels, space, min_samples, eps
+    fig, axes = plt.subplots(
+        1, len(spaces), figsize=(9 * len(spaces), 7), squeeze=False
+    )
+    for ax, (space, coords) in zip(axes.flat, spaces.items()):
+        labels, eps = clusterizations[space]
+        plot_coords = spaces["tsne_2d"] if space == "tsne_5d" else coords
+        n_clusters, noise_count = plot_clusters(
+            ax, plot_coords, labels, space, MIN_SAMPLES, eps
         )
         print(
-            f"Saved {output_path}: {n_clusters} clusters, "
+            f"{space}: {n_clusters} clusters, "
             f"{noise_count} noise points."
         )
+    fig.tight_layout()
+    output_path = IMG_DIR / "5_dbscan_tsne_clusters_comparison.png"
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved combined plot to {output_path}.")
 
-    print_cluster_composition(spaces, y)
+    print_cluster_composition(spaces, clusterizations, y)
 
 
 if __name__ == "__main__":

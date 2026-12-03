@@ -5,7 +5,7 @@ from sklearn.manifold import TSNE
 from scipy.spatial.distance import pdist
 from sklearn.metrics import silhouette_samples
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import CSV_DIR, REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K = 2
 INIT = "random_partition"
@@ -15,9 +15,9 @@ COLORS = np.array(plt.get_cmap("tab10").colors)
 
 
 def tsne_coords(Xv):
-    path = CSV_DIR / "4_tsne_2d.csv"
-    if path.exists():
-        coords = pd.read_csv(path).to_numpy()
+    path = REZ_DIR / "4_tsne_2d.csv"
+    if (CSV_DIR / path.name).exists():
+        coords = pd.read_csv(CSV_DIR / path.name).to_numpy()
         if coords.shape[0] == Xv.shape[0]:
             return coords
     coords = TSNE(
@@ -113,10 +113,10 @@ def main():
     class_in_cluster.index.name = "cluster"
     medians = (X.groupby(chosen).median() - X.median()).round(2).T
 
-    profile.to_csv(CSV_DIR / "4_kmeans_class_share.csv")
-    class_in_cluster.to_csv(CSV_DIR / "4_kmeans_class_in_cluster.csv")
-    medians.to_csv(CSV_DIR / "4_kmeans_median_diff.csv")
-    pd.DataFrame({"cluster": chosen}).to_csv(CSV_DIR / "4_kmeans_labels.csv", index=False)
+    profile.to_csv(REZ_DIR / "4_kmeans_class_share.csv")
+    class_in_cluster.to_csv(REZ_DIR / "4_kmeans_class_in_cluster.csv")
+    medians.to_csv(REZ_DIR / "4_kmeans_median_diff.csv")
+    pd.DataFrame({"cluster": chosen}).to_csv(REZ_DIR / "4_kmeans_labels.csv", index=False)
 
     plot_grid(coords, results, labels)
     plot_chosen(coords, chosen, error)

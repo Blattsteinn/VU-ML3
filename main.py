@@ -1,7 +1,7 @@
-"""Merged lab scripts. Usage: python merged.py <name> [<name> ...] | all"""
+"""Lab scripts. Usage: python main.py all | <skyrius> | <skriptas> [...]"""
 
 # ======================================================================
-# common.py (shared constants and loaders, used by every script)
+# funkcijos/common.py (shared constants and loaders, used by every script)
 # ======================================================================
 from pathlib import Path
 
@@ -10,14 +10,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 CSV_DIR = ROOT / "csv"
 IMG_DIR = ROOT / "img"
+REZ_DIR = ROOT / "rezultatai"  # visi sugeneruoti .csv rezultatai
 IMG_DIR.mkdir(exist_ok=True)
+REZ_DIR.mkdir(exist_ok=True)
 
 RANDOM_STATE = 42
 CLASS_COL = "class"
 
 N_SAMPLES = 10
 SAMPLE_FRAC = 0.8
-SAMPLES_FILE = CSV_DIR / "7_imtys.csv"
+SAMPLES_FILE = CSV_DIR / "7_imtys.csv"  # skaitoma (csv/ tik skaitymui)
+NEW_SAMPLES_FILE = REZ_DIR / "7_imtys.csv"  # 7_imciu_generavimas iraso cia
 
 def load_B():
     # Grazinam:
@@ -36,9 +39,6 @@ def load_B_sample(i):
     return X.loc[idx], y.loc[idx]
 
 
-# ======================================================================
-# DBSCAN.py (shared helpers, also used by 5_dbscan_pca, 5_dbscan_tsne, 7_dbscan_stabilumas)
-# ======================================================================
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -61,7 +61,7 @@ MIN_SAMPLES_VALUES = (3, 4, 5, 6, 7, 8, 9)
 COMPOSITION_PARAMETERS = ((8, 2.176),)
 REFERENCE_PARAMETERS = (8, 2.176)
 KNEE_PLOT_FILE = IMG_DIR / "DBSCAN_k_distance.png"
-TSNE_COORDS_FILE = CSV_DIR / "DBSCAN_tsne_2d.csv"
+TSNE_COORDS_FILE = REZ_DIR / "DBSCAN_tsne_2d.csv"
 TSNE_GRID_FILE = IMG_DIR / "DBSCAN_tsne_24_visualizations.png"
 COMPOSITION_HEATMAP_FILE = IMG_DIR / "DBSCAN_cluster_composition_heatmap.png"
 CLASS_DISTRIBUTION_HEATMAP_FILE = (
@@ -275,8 +275,8 @@ def run_fixed_eps_experiments(Xv, eps_values, min_samples, reference_labels):
 # duomenu pavertimas i t-SNE koordinates
 def tsne_coordinates(Xv):
     Xv = validate_features(Xv)
-    if TSNE_COORDS_FILE.exists():
-        coords = pd.read_csv(TSNE_COORDS_FILE).to_numpy()
+    if (CSV_DIR / TSNE_COORDS_FILE.name).exists():
+        coords = pd.read_csv(CSV_DIR / TSNE_COORDS_FILE.name).to_numpy()
         if coords.shape == (len(Xv), 2):
             return coords
 
@@ -499,7 +499,7 @@ def plot_cluster_composition_heatmap(
     return output_path
 
 
-# DBSCAN.py
+# funkcijos/DBSCAN.py
 def run_DBSCAN():
     X, y = load_B()
     Xv = validate_features(X.to_numpy())
@@ -511,14 +511,14 @@ def run_DBSCAN():
     reference_labels = original_reference_labels(Xv)
     results, labels, curves = run_experiments(Xv, reference_labels)
     plot_k_distance_curves(curves)
-    results.to_csv(CSV_DIR / "DBSCAN_experiments.csv", index=False)
-    labels.to_csv(CSV_DIR / "DBSCAN_all_labels.csv", index=False)
+    results.to_csv(REZ_DIR / "DBSCAN_experiments.csv", index=False)
+    labels.to_csv(REZ_DIR / "DBSCAN_all_labels.csv", index=False)
 
     eps8_results, eps8_labels = run_fixed_eps_experiments(
         Xv, EPS_8, min_samples=8, reference_labels=reference_labels
     )
-    eps8_results.to_csv(CSV_DIR / "DBSCAN_min_samples_8_eps8_experiments.csv", index=False)
-    eps8_labels.to_csv(CSV_DIR / "DBSCAN_min_samples_8_eps8_labels.csv", index=False)
+    eps8_results.to_csv(REZ_DIR / "DBSCAN_min_samples_8_eps8_experiments.csv", index=False)
+    eps8_labels.to_csv(REZ_DIR / "DBSCAN_min_samples_8_eps8_labels.csv", index=False)
 
     composition_tsne_plots = []
     for min_samples, eps in COMPOSITION_PARAMETERS:
@@ -565,8 +565,8 @@ def run_DBSCAN():
     print(summary.to_string(float_format=lambda value: f"{value:.4f}"))
     print()
     print(f"Saved k-distance plot to {KNEE_PLOT_FILE}")
-    print(f"Saved metrics to {CSV_DIR / 'DBSCAN_experiments.csv'}")
-    print(f"Saved labels to {CSV_DIR / 'DBSCAN_all_labels.csv'}")
+    print(f"Saved metrics to {REZ_DIR / 'DBSCAN_experiments.csv'}")
+    print(f"Saved labels to {REZ_DIR / 'DBSCAN_all_labels.csv'}")
     print(f"Saved cluster composition heatmap to {composition_heatmap}")
     print(f"Saved class distribution heatmap to {class_distribution_heatmap}")
     print(f"Saved {len(composition_tsne_plots)} composition-parameter t-SNE plots:")
@@ -576,11 +576,166 @@ def run_DBSCAN():
     print()
     print("Separate min_samples=8 EPS_8 experiments:")
     print(eps8_results.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
-    print(f"Saved separate metrics to {CSV_DIR / 'DBSCAN_min_samples_8_eps8_experiments.csv'}")
-    print(f"Saved separate labels to {CSV_DIR / 'DBSCAN_min_samples_8_eps8_labels.csv'}")
+    print(f"Saved separate metrics to {REZ_DIR / 'DBSCAN_min_samples_8_eps8_experiments.csv'}")
+    print(f"Saved separate labels to {REZ_DIR / 'DBSCAN_min_samples_8_eps8_labels.csv'}")
 
 
-# 2_pca_dispersija.py
+# funkcijos/hierarchical_common.py (bendros hierarchinio klasterizavimo funkcijos;
+# main.py faile pavadinimai su prefiksu HIER_/hier_, kad nesikirstu su kitais)
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from scipy.cluster.hierarchy import linkage, dendrogram, fcluster
+from scipy.optimize import linear_sum_assignment
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+
+
+# Naudojami tie patys galutiniai parametrai kaip 7_hierarchical_stabilumas.py.
+HIER_LINKAGE = "average"
+HIER_METRIC = "euclidean"
+HIER_K = 2
+HIER_N_COMP = 5
+HIER_COLORS = np.array(plt.get_cmap("tab10").colors)
+
+
+def hier_cluster(Xv, name=""):
+    """Atlieka hierarchinį klasterizavimą ir patikrina klasterių skaičių."""
+    Z = linkage(Xv, method=HIER_LINKAGE, metric=HIER_METRIC)
+    labels = fcluster(Z, t=HIER_K, criterion="maxclust")
+    actual_k = len(np.unique(labels))
+    if actual_k != HIER_K:
+        raise ValueError(
+            f"{name}: fcluster grąžino {actual_k} klasterius, nors tikėtasi {HIER_K}. "
+            "Patikrinkite dendrogramą ir HIER_K reikšmę."
+        )
+    return Z, labels
+
+
+def hier_align_to_reference(reference, labels):
+    """Suderina klasterių numerius su originalios erdvės klasterių numeriais."""
+    ref_values = np.unique(reference)
+    lab_values = np.unique(labels)
+    overlap = np.zeros((len(lab_values), len(ref_values)), dtype=int)
+    for i, lab in enumerate(lab_values):
+        for j, ref in enumerate(ref_values):
+            overlap[i, j] = np.sum((labels == lab) & (reference == ref))
+    rows, cols = linear_sum_assignment(-overlap)
+    mapping = {lab_values[r]: ref_values[c] for r, c in zip(rows, cols)}
+    return np.array([mapping[v] for v in labels])
+
+
+def hier_save_dendrogram(Z, filename, title):
+    fig, ax = plt.subplots(figsize=(12, 6))
+    dendrogram(
+        Z,
+        truncate_mode="lastp",
+        p=30,
+        show_leaf_counts=True,
+        leaf_rotation=90,
+        leaf_font_size=8,
+        ax=ax,
+    )
+    ax.axhline(Z[-HIER_K, 2], color="black", linestyle="--", linewidth=1,
+               label=f"orientacinė riba k={HIER_K}")
+    ax.set_title(title)
+    ax.set_xlabel("Sujungti objektai / klasteriai")
+    ax.set_ylabel("Jungimo atstumas")
+    ax.grid(axis="y", alpha=0.25)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(IMG_DIR / filename, dpi=180)
+    plt.close(fig)
+
+
+def hier_save_profiles(X, y, labels, prefix):
+    df = X.copy()
+    df["cluster"] = labels
+    df["class"] = np.asarray(y)
+    sizes = df["cluster"].value_counts().sort_index()
+    class_share = pd.crosstab(df["cluster"], df["class"], normalize="index") * 100
+    means = df.groupby("cluster")[X.columns].mean()
+    medians = df.groupby("cluster")[X.columns].median()
+    sizes.rename("n").to_csv(REZ_DIR / f"{prefix}_klasteriu_dydziai.csv")
+    class_share.to_csv(REZ_DIR / f"{prefix}_klasiu_pasiskirstymas.csv", float_format="%.3f")
+    means.to_csv(REZ_DIR / f"{prefix}_pozymiu_vidurkiai.csv", float_format="%.5f")
+    medians.to_csv(REZ_DIR / f"{prefix}_pozymiu_medianos.csv", float_format="%.5f")
+    print(f"\n{prefix}: klasterių dydžiai")
+    print(sizes.to_string())
+    print("Klasių pasiskirstymas klasteriuose, %:")
+    print(class_share.round(1).to_string())
+    return df
+
+
+def hier_plot_clusters(coords_2d, labels_by_space, filename, title):
+    fig, axes = plt.subplots(1, len(labels_by_space), figsize=(5.4 * len(labels_by_space), 5.0))
+    if len(labels_by_space) == 1:
+        axes = [axes]
+    for ax, (space, labels) in zip(axes, labels_by_space.items()):
+        ax.scatter(coords_2d[:, 0], coords_2d[:, 1], c=HIER_COLORS[labels - 1], s=7, linewidths=0)
+        sizes = "/".join(str(n) for n in np.bincount(labels)[1:])
+        ax.set_title(f"{space}\nklasterių dydžiai {sizes}", fontsize=10)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    handles = [
+        Line2D([], [], marker="o", linestyle="", color=HIER_COLORS[i], label=f"{i + 1} klasteris")
+        for i in range(HIER_K)
+    ]
+    fig.legend(handles=handles, loc="lower center", ncol=HIER_K, frameon=False)
+    fig.suptitle(title, fontsize=12)
+    fig.tight_layout(rect=(0, 0.07, 1, 0.93))
+    fig.savefig(IMG_DIR / filename, dpi=180)
+    plt.close(fig)
+
+
+def hier_cached_coords(name, shape):
+    """Skaito jau sugeneruotas koordinates is csv/ (jei forma tinka)."""
+    path = CSV_DIR / name
+    if path.exists():
+        coords = pd.read_csv(path).to_numpy()
+        if coords.shape == shape:
+            return coords
+    return None
+
+
+def hier_pca_spaces(X):
+    coords = hier_cached_coords("5_pca_5d.csv", (len(X), HIER_N_COMP))
+    if coords is None:
+        coords = PCA(n_components=HIER_N_COMP).fit_transform(X.to_numpy())
+        pd.DataFrame(coords, columns=[f"PC{i+1}" for i in range(HIER_N_COMP)]).to_csv(
+            REZ_DIR / "5_pca_5d.csv", index=False)
+    return coords
+
+
+def hier_tsne_2d(Xv):
+    coords = hier_cached_coords("4_tsne_2d.csv", (len(Xv), 2))
+    if coords is not None:
+        return coords
+    print("Skaičiuojamas t-SNE 2D...")
+    coords = TSNE(n_components=2, perplexity=30, init="pca", random_state=RANDOM_STATE).fit_transform(Xv)
+    pd.DataFrame(coords, columns=["tsne1", "tsne2"]).to_csv(REZ_DIR / "4_tsne_2d.csv", index=False)
+    return coords
+
+
+def hier_tsne_5d(Xv):
+    coords = hier_cached_coords("5_tsne_5d.csv", (len(Xv), HIER_N_COMP))
+    if coords is not None:
+        return coords
+    print("Skaičiuojamas t-SNE 5D (method='exact'); tai gali užtrukti...")
+    coords = TSNE(
+        n_components=HIER_N_COMP,
+        perplexity=30,
+        init="pca",
+        method="exact",
+        random_state=RANDOM_STATE,
+    ).fit_transform(Xv)
+    pd.DataFrame(coords, columns=[f"tsne{i+1}" for i in range(HIER_N_COMP)]).to_csv(
+        REZ_DIR / "5_tsne_5d.csv", index=False)
+    return coords
+
+
+# funkcijos/2_pca_dispersija.py
 def run_2_pca_dispersija():
     import numpy as np
     import pandas as pd
@@ -624,7 +779,7 @@ def run_2_pca_dispersija():
     main()
 
 
-# 3_aprasamoji.py
+# funkcijos/3_aprasamoji.py
 def run_3_aprasamoji():
     import matplotlib.pyplot as plt
     import numpy as np
@@ -696,7 +851,7 @@ def run_3_aprasamoji():
             long.insert(0, "k", k)
             rows.append(long)
 
-        csv_path = CSV_DIR / "3_aprasomosios_medianos.csv"
+        csv_path = REZ_DIR / "3_aprasomosios_medianos.csv"
         pd.concat(rows).to_csv(csv_path, index=False)
         print(f"\nIssaugota: {csv_path.name}")
         for ks in K_PLOT_GROUPS:
@@ -708,7 +863,7 @@ def run_3_aprasamoji():
     main()
 
 
-# 3_cluster_visuals.py
+# funkcijos/3_cluster_visuals.py
 def run_3_cluster_visuals():
     import matplotlib.pyplot as plt
     import pandas as pd
@@ -789,8 +944,8 @@ def run_3_cluster_visuals():
             long.insert(0, "k", k)
             split_rows.append(long)
 
-        pd.concat(sizes_rows).to_csv(CSV_DIR / "3_section_class_split_sizes.csv", index=False)
-        pd.concat(split_rows).to_csv(CSV_DIR / "3_section_class_split.csv", index=False)
+        pd.concat(sizes_rows).to_csv(REZ_DIR / "3_section_class_split_sizes.csv", index=False)
+        pd.concat(split_rows).to_csv(REZ_DIR / "3_section_class_split.csv", index=False)
         print("\nIssaugota: 3_section_class_split_sizes.csv ir 3_section_class_split.csv")
 
         for group in K_GROUPS:
@@ -800,7 +955,7 @@ def run_3_cluster_visuals():
     main()
 
 
-# 3_elbow.py
+# funkcijos/3_elbow.py
 def run_3_elbow():
     import matplotlib.pyplot as plt
     import pandas as pd
@@ -841,7 +996,7 @@ def run_3_elbow():
         df = elbow(X.to_numpy())
         print(df.rename(columns={"decrease": "sumazejimas"}).to_string(index=False, float_format=lambda v: f"{v:.1f}"))
 
-        csv_path = CSV_DIR / "3_section_elbow.csv"
+        csv_path = REZ_DIR / "3_section_elbow.csv"
         df.to_csv(csv_path, index=False)
         img_path = IMG_DIR / "3_section_elbow.png"
         plot_elbow(df, img_path)
@@ -852,7 +1007,7 @@ def run_3_elbow():
     main()
 
 
-# 3_silhoutte.py
+# funkcijos/3_silhoutte.py
 def run_3_silhoutte():
     import matplotlib.pyplot as plt
     import numpy as np
@@ -949,7 +1104,160 @@ def run_3_silhoutte():
     main()
 
 
-# 4_kmeans_full.py
+# funkcijos/4_hierarchical_parametru_tyrimas.py
+def run_4_hierarchical_parametru_tyrimas():
+    """Hierarchinio klasterizavimo parametru (linkage, metric, k) tyrimas."""
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    from scipy.cluster.hierarchy import linkage, dendrogram, fcluster
+    from sklearn.metrics import (
+        silhouette_score,
+        calinski_harabasz_score,
+        davies_bouldin_score,
+    )
+
+
+
+    # Tiriami jungimo metodai (cityblock = Manhattan atstumas)
+    METHODS = [
+        ("ward", "euclidean"),
+        ("complete", "euclidean"),
+        ("complete", "cityblock"),
+        ("average", "euclidean"),
+        ("average", "cityblock"),
+    ]
+    K_RANGE = range(2, 9)
+
+
+    def print_largest_jumps(Z, method, metric):
+        distances = Z[:, 2]
+        # Gretimu jungimo atstumu skirtumai, 10 didziausiu suoliu
+        jumps = np.diff(distances)
+        indices = np.argsort(jumps)[-10:][::-1]
+        print(f"\n{method} / {metric}")
+        for i in indices:
+            print(
+                f"{distances[i]:.4f} -> {distances[i+1]:.4f} | "
+                f"šuolis: {jumps[i]:.4f} | "
+                f"klasterių prieš jungimą: {len(distances)-i}"
+            )
+
+
+    def save_dendrogram(Z, method, metric):
+        fig, ax = plt.subplots(figsize=(12, 6))
+        dendrogram(Z, truncate_mode="lastp", p=30, leaf_rotation=90, leaf_font_size=8, ax=ax)
+        ax.set_title(
+            f"Hierarchinio klasterizavimo dendrograma\n"
+            f"linkage={method}, metric={metric}"
+        )
+        ax.set_xlabel("Klasteriai")
+        ax.set_ylabel("Jungimo atstumas")
+        ax.grid(axis="y", alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(IMG_DIR / f"4_dendrogram_{method}_{metric}.png", dpi=200)
+        plt.close(fig)
+
+
+    def plot_silhouette(results_df):
+        fig, ax = plt.subplots(figsize=(11, 6))
+        for (method, metric), group in results_df.groupby(["linkage", "metric"]):
+            ax.plot(group["k_actual"], group["Silhouette"], marker="o", label=f"{method} / {metric}")
+        ax.set_title("Hierarchinio klasterizavimo parametrų palyginimas")
+        ax.set_xlabel("Klasterių skaičius k")
+        ax.set_ylabel("Silhouette")
+        ax.set_xticks(sorted(results_df["k_actual"].unique()))
+        ax.legend()
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(IMG_DIR / "4_hierarchical_silhouette_comparison.png", dpi=200)
+        plt.close(fig)
+
+
+    def main():
+        X, _ = load_B()
+        Xv = X.to_numpy()
+        print("Duomenų forma:", X.shape)
+        print("Požymių skaičius:", X.shape[1])
+
+        results = []
+        for method, metric in METHODS:
+            print(f"\nTiriama: linkage={method}, metric={metric}")
+            Z = linkage(Xv, method=method, metric=metric)
+            print_largest_jumps(Z, method, metric)
+            save_dendrogram(Z, method, metric)
+
+            # Skirtingu k reiksmiu vertinimas
+            for k in K_RANGE:
+                labels = fcluster(Z, t=k, criterion="maxclust")
+                results.append({
+                    "linkage": method,
+                    "metric": metric,
+                    "k_requested": k,
+                    "k_actual": len(np.unique(labels)),
+                    "Silhouette": silhouette_score(Xv, labels, metric=metric),
+                    "CH": calinski_harabasz_score(Xv, labels),
+                    "DB": davies_bouldin_score(Xv, labels),
+                })
+
+        results_df = pd.DataFrame(results)
+        results_df.to_csv(REZ_DIR / "4_hierarchical_parametrai.csv", index=False)
+        print("\nPARAMETRŲ TYRIMO REZULTATAI")
+        print(results_df.round(4).to_string(index=False))
+
+        plot_silhouette(results_df)
+        print(f"\nGrafikai issaugoti i {IMG_DIR}")
+
+
+    main()
+
+
+# funkcijos/4_hierarchical_interpretacija.py
+def run_4_hierarchical_interpretacija():
+    """Hierarchinio klasterizavimo (average, euclidean) klasteriu interpretacija skirtingiems k."""
+    import pandas as pd
+    from scipy.cluster.hierarchy import linkage, fcluster
+
+
+    K_VALUES = [2, 3, 4, 6]
+
+
+    def main():
+        X, y = load_B()
+        Z = linkage(X.to_numpy(), method="average", metric="euclidean")
+
+        for k in K_VALUES:
+            print(f"\n{'=' * 50}")
+            print(f"KLASTERIZAVIMAS: k = {k}")
+            print("=" * 50)
+
+            labels = fcluster(Z, t=k, criterion="maxclust")
+            df = X.copy()
+            df["cluster"] = labels
+            df["class"] = y
+
+            print("\nKLASTERIŲ DYDŽIAI:")
+            print(df["cluster"].value_counts().sort_index())
+
+            print("\nTIKRŲJŲ KLASIŲ PASISKIRSTYMAS (%):")
+            class_distribution = pd.crosstab(df["cluster"], df["class"], normalize="index") * 100
+            print(class_distribution.round(2))
+
+            print("\nPOŽYMIŲ VIDURKIAI PAGAL KLASTERĮ:")
+            means = df.groupby("cluster")[X.columns].mean()
+            print(means.round(2))
+
+            class_distribution.to_csv(REZ_DIR / f"4_hierarchical_k{k}_klasiu_pasiskirstymas.csv")
+            means.to_csv(REZ_DIR / f"4_hierarchical_k{k}_pozymiu_vidurkiai.csv")
+            df.to_csv(REZ_DIR / f"4_hierarchical_k{k}_priskirti_klasteriai.csv", index=False)
+
+        print("\nVISI REZULTATAI IŠSAUGOTI!")
+
+
+    main()
+
+
+# funkcijos/4_kmeans_full.py
 def run_4_kmeans_full():
     import numpy as np
     import pandas as pd
@@ -1130,9 +1438,9 @@ def run_4_kmeans_full():
         results, labels = run_all(Xv)
         summary = summarize(results)
 
-        results.to_csv(CSV_DIR / "4_kmeans_experiments.csv", index=False)
-        labels.to_csv(CSV_DIR / "4_kmeans_all_labels.csv", index=False)
-        summary.to_csv(CSV_DIR / "4_kmeans_init_summary.csv")
+        results.to_csv(REZ_DIR / "4_kmeans_experiments.csv", index=False)
+        labels.to_csv(REZ_DIR / "4_kmeans_all_labels.csv", index=False)
+        summary.to_csv(REZ_DIR / "4_kmeans_init_summary.csv")
         plot_params(results)
 
         print(results.rename(columns=PRINT_COLUMNS).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
@@ -1146,7 +1454,7 @@ def run_4_kmeans_full():
     main()
 
 
-# 4_kmeans_random_coords.py
+# funkcijos/4_kmeans_random_coords.py
 def run_4_kmeans_random_coords():
     import numpy as np
     import pandas as pd
@@ -1164,9 +1472,9 @@ def run_4_kmeans_random_coords():
 
 
     def tsne_coords(Xv):
-        path = CSV_DIR / "4_tsne_2d.csv"
-        if path.exists():
-            coords = pd.read_csv(path).to_numpy()
+        path = REZ_DIR / "4_tsne_2d.csv"
+        if (CSV_DIR / path.name).exists():
+            coords = pd.read_csv(CSV_DIR / path.name).to_numpy()
             if coords.shape[0] == Xv.shape[0]:
                 return coords
         coords = TSNE(
@@ -1262,10 +1570,10 @@ def run_4_kmeans_random_coords():
         class_in_cluster.index.name = "cluster"
         medians = (X.groupby(chosen).median() - X.median()).round(2).T
 
-        profile.to_csv(CSV_DIR / "4_kmeans_class_share.csv")
-        class_in_cluster.to_csv(CSV_DIR / "4_kmeans_class_in_cluster.csv")
-        medians.to_csv(CSV_DIR / "4_kmeans_median_diff.csv")
-        pd.DataFrame({"cluster": chosen}).to_csv(CSV_DIR / "4_kmeans_labels.csv", index=False)
+        profile.to_csv(REZ_DIR / "4_kmeans_class_share.csv")
+        class_in_cluster.to_csv(REZ_DIR / "4_kmeans_class_in_cluster.csv")
+        medians.to_csv(REZ_DIR / "4_kmeans_median_diff.csv")
+        pd.DataFrame({"cluster": chosen}).to_csv(REZ_DIR / "4_kmeans_labels.csv", index=False)
 
         plot_grid(coords, results, labels)
         plot_chosen(coords, chosen, error)
@@ -1294,7 +1602,7 @@ def run_4_kmeans_random_coords():
     main()
 
 
-# 4_projekcijos.py
+# funkcijos/4_projekcijos.py
 def run_4_projekcijos():
     import matplotlib.pyplot as plt
     import numpy as np
@@ -1374,7 +1682,7 @@ def run_4_projekcijos():
     main()
 
 
-# 5_kmeans_pca.py
+# funkcijos/5_kmeans_pca.py
 def run_5_kmeans_pca():
     import numpy as np
     import pandas as pd
@@ -1454,9 +1762,9 @@ def run_5_kmeans_pca():
         pca = PCA(n_components=N_COMP).fit(X.to_numpy())
         coords = pca.transform(X.to_numpy())
         names = [f"PC{i + 1}" for i in range(N_COMP)]
-        pd.DataFrame(coords, columns=names).to_csv(CSV_DIR / "5_pca_5d.csv", index=False)
+        pd.DataFrame(coords, columns=names).to_csv(REZ_DIR / "5_pca_5d.csv", index=False)
         loadings = pd.DataFrame(pca.components_, index=names, columns=X.columns)
-        loadings.to_csv(CSV_DIR / "5_pca_loadings.csv", float_format="%.4f")
+        loadings.to_csv(REZ_DIR / "5_pca_loadings.csv", float_format="%.4f")
         return coords, pca.explained_variance_ratio_, loadings
 
 
@@ -1564,7 +1872,7 @@ def run_5_kmeans_pca():
                 "class": y,
             }
         )
-        out.to_csv(CSV_DIR / "5_kmeans_labels_pca.csv", index=False)
+        out.to_csv(REZ_DIR / "5_kmeans_labels_pca.csv", index=False)
 
         plot_grid(pca_coords[:, :2], {s: labels_by_space[s] for s in ["PCA 5D", "PCA 2D"]}, ratio)
 
@@ -1572,7 +1880,7 @@ def run_5_kmeans_pca():
     main()
 
 
-# 5_kmeans_tsne.py
+# funkcijos/5_kmeans_tsne.py
 def run_5_kmeans_tsne():
     import numpy as np
     import pandas as pd
@@ -1648,9 +1956,9 @@ def run_5_kmeans_tsne():
 
 
     def tsne_2d(Xv):
-        path = CSV_DIR / "4_tsne_2d.csv"
-        if path.exists():
-            coords = pd.read_csv(path).to_numpy()
+        path = REZ_DIR / "4_tsne_2d.csv"
+        if (CSV_DIR / path.name).exists():
+            coords = pd.read_csv(CSV_DIR / path.name).to_numpy()
             if coords.shape[0] == Xv.shape[0]:
                 return coords
         coords = TSNE(n_components=2, perplexity=30, init="pca", random_state=RANDOM_STATE).fit_transform(Xv)
@@ -1659,9 +1967,9 @@ def run_5_kmeans_tsne():
 
 
     def tsne_space(Xv):
-        path = CSV_DIR / "5_tsne_5d.csv"
-        if path.exists():
-            coords = pd.read_csv(path).to_numpy()
+        path = REZ_DIR / "5_tsne_5d.csv"
+        if (CSV_DIR / path.name).exists():
+            coords = pd.read_csv(CSV_DIR / path.name).to_numpy()
             if coords.shape == (Xv.shape[0], N_COMP):
                 return coords
         print("skaiciuojamas t-SNE 5D (method=exact), tai gali uztrukti kelias minutes")
@@ -1765,7 +2073,7 @@ def run_5_kmeans_tsne():
                 "class": y,
             }
         )
-        out.to_csv(CSV_DIR / "5_kmeans_labels_tsne.csv", index=False)
+        out.to_csv(REZ_DIR / "5_kmeans_labels_tsne.csv", index=False)
 
         plot_grid(tsne_2d(Xv), {s: labels_by_space[s] for s in ["t-SNE 5D", "t-SNE 2D"]})
 
@@ -1773,7 +2081,7 @@ def run_5_kmeans_tsne():
     main()
 
 
-# 5_kmeans_shared.py
+# funkcijos/5_kmeans_shared.py
 def run_5_kmeans_shared():
     import numpy as np
     import pandas as pd
@@ -1817,7 +2125,7 @@ def run_5_kmeans_shared():
                 print(pd.crosstab(labels.loc[moved, "class"], [labels.loc[moved, "original"], labels.loc[moved, column]]).to_string())
                 print()
         summary = pd.DataFrame(rows)
-        summary.to_csv(CSV_DIR / "5_kmeans_agreement.csv", index=False)
+        summary.to_csv(REZ_DIR / "5_kmeans_agreement.csv", index=False)
         print(summary.to_string(index=False))
 
 
@@ -1828,7 +2136,7 @@ def run_5_kmeans_shared():
     # 5th_kmeans_pca.py
 
 
-# 5_dbscan_pca.py
+# funkcijos/5_dbscan_pca.py
 def run_5_dbscan_pca():
     import numpy as np
     import pandas as pd
@@ -1839,11 +2147,7 @@ def run_5_dbscan_pca():
 
 
     N_COMP = 5
-    PLOT_CONFIGS = (
-        ("pca_2d", 6, 0.592),
-        ("pca_5d", 9, 1.007),
-    )
-    COMPOSITION_CONFIGS = PLOT_CONFIGS
+    MIN_SAMPLES = 8
 
 
     def pca_space(X):
@@ -1853,11 +2157,11 @@ def run_5_dbscan_pca():
         names = [f"PC{i + 1}" for i in range(N_COMP)]
 
         pd.DataFrame(coords[:, :2], columns=names[:2]).to_csv(
-            CSV_DIR / "5_pca_2d.csv", index=False
+            REZ_DIR / "5_pca_2d.csv", index=False
         )
-        pd.DataFrame(coords, columns=names).to_csv(CSV_DIR / "5_pca_5d.csv", index=False)
+        pd.DataFrame(coords, columns=names).to_csv(REZ_DIR / "5_pca_5d.csv", index=False)
         loadings = pd.DataFrame(pca.components_, index=names, columns=X.columns)
-        loadings.to_csv(CSV_DIR / "5_pca_loadings.csv", float_format="%.4f")
+        loadings.to_csv(REZ_DIR / "5_pca_loadings.csv", float_format="%.4f")
         return coords
 
 
@@ -1910,19 +2214,17 @@ def run_5_dbscan_pca():
         return len(cluster_labels), int(noise.sum())
 
 
-    def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
+    def print_cluster_composition(spaces, clusterizations, y):
         y = np.asarray(y)
         if y.ndim != 1:
             raise ValueError("y must be one-dimensional.")
-        if not configs:
-            raise ValueError("At least one DBSCAN composition config is required.")
 
         classes = sorted(np.unique(y))
-        for space, min_samples, eps in configs:
-            Xv = validate_features(spaces[space])
+        for space, coords in spaces.items():
+            Xv = validate_features(coords)
             if len(y) != len(Xv):
                 raise ValueError("y must have one class label for each row in X.")
-            labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(Xv)
+            labels, eps = clusterizations[space]
             cluster_ids = sorted(label for label in np.unique(labels) if label != -1)
             row_ids = cluster_ids + ([-1] if np.any(labels == -1) else [])
             counts = pd.crosstab(
@@ -1944,7 +2246,7 @@ def run_5_dbscan_pca():
                 + class_distribution.round(1).astype(str)
             )
             print(
-                f"\n{space}: min_samples={min_samples}, eps={eps:g}; "
+                f"\n{space}: min_samples={MIN_SAMPLES}, eps={eps:g}; "
                 f"{len(cluster_ids)} clusters, {int(np.sum(labels == -1))} noise"
             )
             print(
@@ -1956,31 +2258,25 @@ def run_5_dbscan_pca():
 
     def main():
         X, y = load_B()
-        reference_labels = original_reference_labels(X.to_numpy())
         pca_coords = pca_space(X)
         spaces = {
             "pca_2d": pca_coords[:, :2],
             "pca_5d": pca_coords,
         }
 
+        clusterizations = {}
         for name, data in spaces.items():
-            results, labels, _ = run_experiments(data, reference_labels)
-            results.to_csv(CSV_DIR / f"5_dbscan_{name}_experiments.csv", index=False)
-            labels.to_csv(CSV_DIR / f"5_dbscan_{name}_labels.csv", index=False)
-            print(
-                f"Saved {name} experiments and labels "
-                f"({len(results)} parameter pairs)."
-            )
+            eps, _ = estimate_knee_eps(data, MIN_SAMPLES)
+            labels = DBSCANModel(eps=eps, min_samples=MIN_SAMPLES).fit_predict(data)
+            clusterizations[name] = (labels, eps)
 
         fig, axes = plt.subplots(
-            1, len(PLOT_CONFIGS), figsize=(9 * len(PLOT_CONFIGS), 7), squeeze=False
+            1, len(spaces), figsize=(9 * len(spaces), 7), squeeze=False
         )
-        for ax, (space, min_samples, eps) in zip(axes.flat, PLOT_CONFIGS):
-            labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(
-                spaces[space]
-            )
+        for ax, (space, data) in zip(axes.flat, spaces.items()):
+            labels, eps = clusterizations[space]
             n_clusters, noise_count = plot_clusters(
-                ax, spaces[space], labels, space, min_samples, eps
+                ax, data, labels, space, MIN_SAMPLES, eps
             )
             print(
                 f"{space}: {n_clusters} clusters, "
@@ -1992,13 +2288,13 @@ def run_5_dbscan_pca():
         plt.close(fig)
         print(f"Saved combined plot to {output_path}.")
 
-        print_cluster_composition(spaces, y)
+        print_cluster_composition(spaces, clusterizations, y)
 
 
     main()
 
 
-# 5_dbscan_tsne.py
+# funkcijos/5_dbscan_tsne.py
 def run_5_dbscan_tsne():
     import numpy as np
     import pandas as pd
@@ -2009,18 +2305,14 @@ def run_5_dbscan_tsne():
 
 
     N_COMP = 5
-    PLOT_CONFIGS = (
-        ("tsne_2d", 3, 1.127),
-        ("tsne_5d", 3, 0.768),
-        ("tsne_5d", 9, 2.115),
-    )
-    COMPOSITION_CONFIGS = PLOT_CONFIGS
+    MIN_SAMPLES = 8
 
 
     def tsne_space(Xv, n_components):
-        path = CSV_DIR / f"5_tsne_{n_components}d.csv"
-        if path.exists():
-            coords = pd.read_csv(path).to_numpy(dtype=float)
+        # skaitoma is csv/ (jei jau sugeneruota), naujai apskaiciuota rasoma i rezultatai/
+        path = REZ_DIR / f"5_tsne_{n_components}d.csv"
+        if (CSV_DIR / path.name).exists():
+            coords = pd.read_csv(CSV_DIR / path.name).to_numpy(dtype=float)
             if coords.shape == (Xv.shape[0], n_components) and np.isfinite(coords).all():
                 return coords
 
@@ -2039,7 +2331,7 @@ def run_5_dbscan_tsne():
         return coords
 
 
-    def plot_clusters(coords, labels, space, min_samples, eps):
+    def plot_clusters(ax, coords, labels, space, min_samples, eps):
         noise = labels == -1
         cluster_labels = sorted(
             np.unique(labels[~noise]),
@@ -2047,7 +2339,6 @@ def run_5_dbscan_tsne():
         )
         dimension = "2D" if space == "tsne_2d" else "5D"
 
-        fig, ax = plt.subplots(figsize=(9, 7))
         if cluster_labels:
             color_by_cluster = {
                 label: index for index, label in enumerate(cluster_labels)
@@ -2082,34 +2373,31 @@ def run_5_dbscan_tsne():
                 linewidths=0.5,
             )
 
+        title = (
+            "t-SNE 2D clusters"
+            if dimension == "2D"
+            else "t-SNE 5D clusters on 2D t-SNE layout"
+        )
         ax.set_title(
-            f"t-SNE {dimension}: min_samples={min_samples}, eps={eps:g}\n"
+            f"{title}: min_samples={min_samples}, eps={eps:g}\n"
             f"{len(cluster_labels)} clusters, {int(noise.sum())} noise"
         )
         ax.set_xlabel("t-SNE 1")
         ax.set_ylabel("t-SNE 2")
-        fig.tight_layout()
-        output_path = IMG_DIR / (
-            f"5_dbscan_{space}_ms{min_samples}_eps_{eps:.3f}.png"
-        )
-        fig.savefig(output_path, dpi=150)
-        plt.close(fig)
-        return output_path, len(cluster_labels), int(noise.sum())
+        return len(cluster_labels), int(noise.sum())
 
 
-    def print_cluster_composition(spaces, y, configs=COMPOSITION_CONFIGS):
+    def print_cluster_composition(spaces, clusterizations, y):
         y = np.asarray(y)
         if y.ndim != 1:
             raise ValueError("y must be one-dimensional.")
-        if not configs:
-            raise ValueError("At least one DBSCAN composition config is required.")
 
         classes = sorted(np.unique(y))
-        for space, min_samples, eps in configs:
-            Xv = validate_features(spaces[space])
+        for space, coords in spaces.items():
+            Xv = validate_features(coords)
             if len(y) != len(Xv):
                 raise ValueError("y must have one class label for each row in X.")
-            labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(Xv)
+            labels, eps = clusterizations[space]
             cluster_ids = sorted(label for label in np.unique(labels) if label != -1)
             row_ids = cluster_ids + ([-1] if np.any(labels == -1) else [])
             counts = pd.crosstab(
@@ -2132,7 +2420,7 @@ def run_5_dbscan_tsne():
                 + class_distribution.round(1).astype(str)
             )
             print(
-                f"\n{space}: min_samples={min_samples}, eps={eps:g}; "
+                f"\n{space}: min_samples={MIN_SAMPLES}, eps={eps:g}; "
                 f"{len(cluster_ids)} clusters, {int(np.sum(labels == -1))} noise"
             )
             print(
@@ -2145,52 +2433,54 @@ def run_5_dbscan_tsne():
     def main():
         X, y = load_B()
         Xv = validate_features(X.to_numpy())
-        reference_labels = original_reference_labels(Xv)
         spaces = {
             "tsne_2d": tsne_space(Xv, 2),
             "tsne_5d": tsne_space(Xv, N_COMP),
         }
 
+        clusterizations = {}
         for name, data in spaces.items():
-            results, labels, _ = run_experiments(data, reference_labels)
-            results.to_csv(CSV_DIR / f"5_dbscan_{name}_experiments.csv", index=False)
-            labels.to_csv(CSV_DIR / f"5_dbscan_{name}_labels.csv", index=False)
-            print(
-                f"Saved {name} experiments and labels "
-                f"({len(results)} parameter pairs)."
-            )
+            eps, _ = estimate_knee_eps(data, MIN_SAMPLES)
+            labels = DBSCANModel(eps=eps, min_samples=MIN_SAMPLES).fit_predict(data)
+            clusterizations[name] = (labels, eps)
 
-        for space, min_samples, eps in PLOT_CONFIGS:
-            labels = DBSCANModel(eps=eps, min_samples=min_samples).fit_predict(
-                spaces[space]
-            )
-            output_path, n_clusters, noise_count = plot_clusters(
-                spaces[space], labels, space, min_samples, eps
+        fig, axes = plt.subplots(
+            1, len(spaces), figsize=(9 * len(spaces), 7), squeeze=False
+        )
+        for ax, (space, coords) in zip(axes.flat, spaces.items()):
+            labels, eps = clusterizations[space]
+            plot_coords = spaces["tsne_2d"] if space == "tsne_5d" else coords
+            n_clusters, noise_count = plot_clusters(
+                ax, plot_coords, labels, space, MIN_SAMPLES, eps
             )
             print(
-                f"Saved {output_path}: {n_clusters} clusters, "
+                f"{space}: {n_clusters} clusters, "
                 f"{noise_count} noise points."
             )
+        fig.tight_layout()
+        output_path = IMG_DIR / "5_dbscan_tsne_clusters_comparison.png"
+        fig.savefig(output_path, dpi=150)
+        plt.close(fig)
+        print(f"Saved combined plot to {output_path}.")
 
-        print_cluster_composition(spaces, y)
+        print_cluster_composition(spaces, clusterizations, y)
 
 
     main()
 
 
-# 5_dbscan_shared.py
+# funkcijos/5_dbscan_shared.py
 def run_5_dbscan_shared():
     import numpy as np
     import pandas as pd
-    from sklearn.metrics import adjusted_rand_score
+    from sklearn.cluster import DBSCAN as DBSCANModel
 
 
-    SOURCES = {
-        "original": ("DBSCAN_experiments.csv", "DBSCAN_all_labels.csv"),
-        "tsne_2d": ("5_dbscan_tsne_2d_experiments.csv", "5_dbscan_tsne_2d_labels.csv"),
-        "tsne_5d": ("5_dbscan_tsne_5d_experiments.csv", "5_dbscan_tsne_5d_labels.csv"),
-        "pca_2d": ("5_dbscan_pca_2d_experiments.csv", "5_dbscan_pca_2d_labels.csv"),
-        "pca_5d": ("5_dbscan_pca_5d_experiments.csv", "5_dbscan_pca_5d_labels.csv"),
+    REDUCED_SPACES = {
+        "tsne_2d": "5_tsne_2d.csv",
+        "tsne_5d": "5_tsne_5d.csv",
+        "pca_2d": "5_pca_2d.csv",
+        "pca_5d": "5_pca_5d.csv",
     }
     NAMES = {
         "tsne_2d": "t-SNE 2D",
@@ -2199,14 +2489,7 @@ def run_5_dbscan_shared():
         "pca_5d": "PCA 5D",
     }
 
-    # Set the reduced-space pairs after reviewing their experiment CSV files.
-    SELECTED_PARAMETERS: dict[str, tuple[int, float] | None] = {
-        "original": (8, 2.176),
-        "tsne_2d": (3, 1.127),
-        "tsne_5d": (3, 0.768),
-        "pca_2d": (6, 0.592),
-        "pca_5d": (9, 1.007),
-    }
+    REDUCED_MIN_SAMPLES = 8
 
 
     def overlap_table(original, reduced):
@@ -2219,73 +2502,41 @@ def run_5_dbscan_shared():
         return table
 
 
-    def selected_parameters(space):
-        selected = SELECTED_PARAMETERS[space]
-        if selected is None:
-            raise ValueError(
-                f"Set SELECTED_PARAMETERS[{space!r}] after reviewing its experiments CSV."
-            )
-        return selected
-
-
-    def load_selected_labels(space):
-        min_samples, eps = selected_parameters(space)
-        experiments_file, labels_file = SOURCES[space]
-        experiments = pd.read_csv(CSV_DIR / experiments_file)
-        labels = pd.read_csv(CSV_DIR / labels_file)
-
-        required_columns = {"run_id", "min_samples", "eps"}
-        if not required_columns.issubset(experiments.columns):
-            raise ValueError(f"{experiments_file} is missing required run metadata.")
-        matches = experiments.loc[
-            (experiments["min_samples"] == min_samples)
-            & np.isclose(experiments["eps"], eps, rtol=0, atol=5e-4)
-        ]
-        if len(matches) != 1:
-            raise ValueError(
-                f"Could not uniquely find min_samples={min_samples}, eps={eps:g} "
-                f"in {experiments_file}."
-            )
-
-        run_id = matches.iloc[0]["run_id"]
-        if run_id not in labels.columns:
-            raise ValueError(f"Labels for run {run_id!r} are missing from {labels_file}.")
-        return labels[run_id].to_numpy(), float(matches.iloc[0]["eps"])
+    def load_reduced_space(space):
+        coords = pd.read_csv(CSV_DIR / REDUCED_SPACES[space]).to_numpy(dtype=float)
+        return validate_features(coords)
 
 
     def main():
-        unselected = [
-            space for space, pair in SELECTED_PARAMETERS.items() if pair is None
-        ]
-        if unselected:
-            raise ValueError(
-                "Choose one (min_samples, eps) pair for each reduced space in "
-                f"SELECTED_PARAMETERS: {', '.join(unselected)}."
-            )
-
-        original, original_eps = load_selected_labels("original")
-        original_min_samples, _ = selected_parameters("original")
+        X, _ = load_B()
+        original = original_reference_labels(X.to_numpy())
+        original_min_samples, original_eps = REFERENCE_PARAMETERS
         rows = []
         for space in ("tsne_2d", "tsne_5d", "pca_2d", "pca_5d"):
-            reduced, reduced_eps = load_selected_labels(space)
-            if len(reduced) != len(original):
-                raise ValueError(f"{space} labels do not match the original row count.")
+            coords = load_reduced_space(space)
+            if len(coords) != len(original):
+                raise ValueError(
+                    f"{space} coordinates do not match the original row count."
+                )
 
+            reduced_eps, _ = estimate_knee_eps(coords, REDUCED_MIN_SAMPLES)
+            reduced = DBSCANModel(
+                eps=reduced_eps, min_samples=REDUCED_MIN_SAMPLES
+            ).fit_predict(coords)
             table = overlap_table(original, reduced)
-            ari = adjusted_rand_score(original, reduced)
+            metrics = partition_comparison_metrics(reduced, original)
             original_clusters = len(set(original) - {-1})
             reduced_clusters = len(set(reduced) - {-1})
             original_noise = int(np.sum(original == -1))
             reduced_noise = int(np.sum(reduced == -1))
-            selected_min_samples, _ = selected_parameters(space)
             rows.append(
                 {
                     "space": NAMES[space],
                     "original_min_samples": original_min_samples,
                     "original_eps": original_eps,
-                    "reduced_min_samples": selected_min_samples,
+                    "reduced_min_samples": REDUCED_MIN_SAMPLES,
                     "reduced_eps": reduced_eps,
-                    "adjusted_rand_index": ari,
+                    **metrics,
                     "original_clusters": original_clusters,
                     "reduced_clusters": reduced_clusters,
                     "original_noise": original_noise,
@@ -2293,8 +2544,11 @@ def run_5_dbscan_shared():
                 }
             )
             print(
-                f"{NAMES[space]} (min_samples={selected_min_samples}, "
-                f"eps={reduced_eps:g}): adjusted Rand index = {ari:.4f}"
+                f"{NAMES[space]} (min_samples={REDUCED_MIN_SAMPLES}, "
+                f"knee eps={reduced_eps:g}): "
+                f"ARI={metrics['adjusted_rand_index']:.4f}, "
+                f"NMI={metrics['normalized_mutual_info']:.4f}, "
+                f"Jaccard={metrics['jaccard']:.4f}"
             )
             print(
                 f"  clusters: original={original_clusters}, "
@@ -2309,14 +2563,196 @@ def run_5_dbscan_shared():
             print()
 
         summary = pd.DataFrame(rows)
-        summary.to_csv(CSV_DIR / "5_dbscan_agreement.csv", index=False)
+        summary.to_csv(REZ_DIR / "5_dbscan_agreement.csv", index=False)
         print(summary.to_string(index=False))
 
 
     main()
 
 
-# 6_kmeans_matai.py
+# funkcijos/5_hierarchical_pca.py
+def run_5_hierarchical_pca():
+    """Hierarchinis klasterizavimas originalioje ir PCA sumažintose erdvėse."""
+    import numpy as np
+    import pandas as pd
+
+    # is hierarchical_common
+    K = HIER_K
+    LINKAGE = HIER_LINKAGE
+    METRIC = HIER_METRIC
+    cluster = hier_cluster
+    align_to_reference = hier_align_to_reference
+    save_dendrogram = hier_save_dendrogram
+    save_profiles = hier_save_profiles
+    plot_clusters = hier_plot_clusters
+    pca_spaces = hier_pca_spaces
+
+
+    def main():
+        X, y = load_B()
+        Xv = X.to_numpy()
+        pca5 = pca_spaces(X)
+        spaces = {
+            "Original (17D)": Xv,
+            "PCA 5D": pca5,
+            "PCA 2D": pca5[:, :2],
+        }
+
+        labels_by_space = {}
+        reference = None
+        for name, data in spaces.items():
+            Z, labels = cluster(data, name)
+            if reference is None:
+                reference = labels.copy()
+            else:
+                labels = align_to_reference(reference, labels)
+            labels_by_space[name] = labels
+            safe = name.lower().replace(" ", "_").replace("(", "").replace(")", "")
+            save_dendrogram(Z, f"5_hierarchical_pca_{safe}_dendrogram.png",
+                            f"Hierarchinė dendrograma: {name} ({LINKAGE}, {METRIC})")
+            print(f"\n{name}: k={K}, dydžiai={np.bincount(labels)[1:].tolist()}")
+            if name != "Original (17D)":
+                same = int((labels == reference).sum())
+                print(f"Sutapimas su originaliu suskirstymu: {same}/{len(labels)} ({same/len(labels)*100:.1f} %)")
+            save_profiles(X, y, labels, f"5_hierarchical_pca_{safe}")
+
+        out = pd.DataFrame({
+            "original": labels_by_space["Original (17D)"],
+            "pca_5d": labels_by_space["PCA 5D"],
+            "pca_2d": labels_by_space["PCA 2D"],
+            "class": y.to_numpy(),
+        })
+        out.to_csv(REZ_DIR / "5_hierarchical_labels_pca.csv", index=False)
+        plot_clusters(
+            pca5[:, :2],
+            {"PCA 5D": labels_by_space["PCA 5D"], "PCA 2D": labels_by_space["PCA 2D"]},
+            "5_hierarchical_pca_klasteriai.png",
+            f"Hierarchinis klasterizavimas PCA erdvėse (k={K}, {LINKAGE}, {METRIC}); PCA 2D projekcija",
+        )
+        print("\nIšsaugota: rezultatai/5_hierarchical_labels_pca.csv ir PCA grafikai.")
+
+
+    main()
+
+
+# funkcijos/5_hierarchical_tsne.py
+def run_5_hierarchical_tsne():
+    """Hierarchinis klasterizavimas originalioje ir t-SNE sumažintose erdvėse."""
+    import numpy as np
+    import pandas as pd
+
+    # is hierarchical_common
+    K = HIER_K
+    LINKAGE = HIER_LINKAGE
+    METRIC = HIER_METRIC
+    cluster = hier_cluster
+    align_to_reference = hier_align_to_reference
+    save_dendrogram = hier_save_dendrogram
+    save_profiles = hier_save_profiles
+    plot_clusters = hier_plot_clusters
+    tsne_2d = hier_tsne_2d
+    tsne_5d = hier_tsne_5d
+
+
+    def main():
+        X, y = load_B()
+        Xv = X.to_numpy()
+        tsne5 = tsne_5d(Xv)
+        tsne2 = tsne_2d(Xv)
+        spaces = {
+            "Original (17D)": Xv,
+            "t-SNE 5D": tsne5,
+            "t-SNE 2D": tsne2,
+        }
+
+        labels_by_space = {}
+        reference = None
+        for name, data in spaces.items():
+            Z, labels = cluster(data, name)
+            if reference is None:
+                reference = labels.copy()
+            else:
+                labels = align_to_reference(reference, labels)
+            labels_by_space[name] = labels
+            safe = name.lower().replace(" ", "_").replace("(", "").replace(")", "")
+            save_dendrogram(Z, f"5_hierarchical_tsne_{safe}_dendrogram.png",
+                            f"Hierarchinė dendrograma: {name} ({LINKAGE}, {METRIC})")
+            print(f"\n{name}: k={K}, dydžiai={np.bincount(labels)[1:].tolist()}")
+            if name != "Original (17D)":
+                same = int((labels == reference).sum())
+                print(f"Sutapimas su originaliu suskirstymu: {same}/{len(labels)} ({same/len(labels)*100:.1f} %)")
+            save_profiles(X, y, labels, f"5_hierarchical_tsne_{safe}")
+
+        out = pd.DataFrame({
+            "original": labels_by_space["Original (17D)"],
+            "tsne_5d": labels_by_space["t-SNE 5D"],
+            "tsne_2d": labels_by_space["t-SNE 2D"],
+            "class": y.to_numpy(),
+        })
+        out.to_csv(REZ_DIR / "5_hierarchical_labels_tsne.csv", index=False)
+        plot_clusters(
+            tsne2,
+            {"t-SNE 5D": labels_by_space["t-SNE 5D"], "t-SNE 2D": labels_by_space["t-SNE 2D"]},
+            "5_hierarchical_tsne_klasteriai.png",
+            f"Hierarchinis klasterizavimas t-SNE erdvėse (k={K}, {LINKAGE}, {METRIC}); t-SNE 2D projekcija",
+        )
+        print("\nIšsaugota: rezultatai/5_hierarchical_labels_tsne.csv ir t-SNE grafikai.")
+
+
+    main()
+
+
+# funkcijos/5_hierarchical_shared.py
+def run_5_hierarchical_shared():
+    """Palygina hierarchinio klasterizavimo žymes sumažintose erdvėse su originalia."""
+    import numpy as np
+    import pandas as pd
+
+
+    SOURCES = {
+        "5_hierarchical_labels_tsne.csv": ["tsne_5d", "tsne_2d"],
+        "5_hierarchical_labels_pca.csv": ["pca_5d", "pca_2d"],
+    }
+    NAMES = {
+        "tsne_5d": "t-SNE 5D",
+        "tsne_2d": "t-SNE 2D",
+        "pca_5d": "PCA 5D",
+        "pca_2d": "PCA 2D",
+    }
+
+
+    def main():
+        rows = []
+        for filename, columns in SOURCES.items():
+            labels = pd.read_csv(CSV_DIR / filename)
+            for column in columns:
+                table = pd.crosstab(labels["original"], labels[column])
+                table.index.name = "originalios_erdves_klasteris"
+                table.columns.name = "sumazintos_erdves_klasteris"
+                same = int(np.trace(table.to_numpy())) if table.shape[0] == table.shape[1] else 0
+                total = int(table.to_numpy().sum())
+                pct = same / total * 100
+                rows.append({"erdve": NAMES[column], "sutampa": same, "is_viso": total,
+                             "sutampa_proc": round(pct, 1)})
+                print(f"\n{NAMES[column]}: sutampa {same} iš {total} ({pct:.1f} %)")
+                print("Eilutės – originalios erdvės klasteriai; stulpeliai – sumažintos erdvės klasteriai")
+                print(table.to_string())
+
+        summary = pd.DataFrame(rows)
+        summary.to_csv(REZ_DIR / "5_hierarchical_agreement.csv", index=False)
+        print("\nSuvestinė:")
+        print(summary.to_string(index=False))
+
+
+
+    # SVARBU: skaitomi csv/ failai, kuriuos sugeneruoja
+    # 5_hierarchical_pca.py ir 5_hierarchical_tsne.py
+
+
+    main()
+
+
+# funkcijos/6_kmeans_matai.py
 def run_6_kmeans_matai():
     import pandas as pd
     from sklearn.decomposition import PCA
@@ -2394,7 +2830,7 @@ def run_6_kmeans_matai():
     def main():
         X, _ = load_B()
         table = build_table(load_spaces(X), load_labels())
-        table.to_csv(CSV_DIR / "6_kmeans_metrics.csv", index=False)
+        table.to_csv(REZ_DIR / "6_kmeans_metrics.csv", index=False)
         with pd.option_context("display.width", 200, "display.max_columns", None):
             print(table.to_string(index=False))
 
@@ -2402,7 +2838,92 @@ def run_6_kmeans_matai():
     main()
 
 
-# 7_imciu_generavimas.py
+# funkcijos/6_hierarchical_matai.py
+def run_6_hierarchical_matai():
+    """Hierarchinio klasterizavimo vidiniai ir išoriniai matai visose erdvėse."""
+    import numpy as np
+    import pandas as pd
+    from sklearn.metrics import (
+        adjusted_rand_score,
+        calinski_harabasz_score,
+        davies_bouldin_score,
+        normalized_mutual_info_score,
+        silhouette_score,
+    )
+    from sklearn.metrics.cluster import pair_confusion_matrix
+
+    # is hierarchical_common
+    pca_spaces = hier_pca_spaces
+    tsne_2d = hier_tsne_2d
+    tsne_5d = hier_tsne_5d
+
+
+    def jaccard_pairs(reference, labels):
+        c = pair_confusion_matrix(reference, labels)
+        denominator = c[1, 1] + c[0, 1] + c[1, 0]
+        return c[1, 1] / denominator if denominator else np.nan
+
+
+    def main():
+        X, _ = load_B()
+        Xv = X.to_numpy()
+        pca5 = pca_spaces(X)
+        tsne5 = tsne_5d(Xv)
+        tsne2 = tsne_2d(Xv)
+        spaces = {
+            "Originali (17D)": Xv,
+            "t-SNE 5D": tsne5,
+            "t-SNE 2D": tsne2,
+            "PCA 5D": pca5,
+            "PCA 2D": pca5[:, :2],
+        }
+
+        tsne_labels = pd.read_csv(CSV_DIR / "5_hierarchical_labels_tsne.csv")
+        pca_labels = pd.read_csv(CSV_DIR / "5_hierarchical_labels_pca.csv")
+        if not np.array_equal(tsne_labels["original"].to_numpy(), pca_labels["original"].to_numpy()):
+            raise ValueError("Originalios erdvės klasterių žymės PCA ir t-SNE failuose nesutampa.")
+        labels = {
+            "Originali (17D)": tsne_labels["original"].to_numpy(),
+            "t-SNE 5D": tsne_labels["tsne_5d"].to_numpy(),
+            "t-SNE 2D": tsne_labels["tsne_2d"].to_numpy(),
+            "PCA 5D": pca_labels["pca_5d"].to_numpy(),
+            "PCA 2D": pca_labels["pca_2d"].to_numpy(),
+        }
+
+        reference = labels["Originali (17D)"]
+        rows = []
+        for name, coords in spaces.items():
+            lab = labels[name]
+            if len(lab) != len(coords):
+                raise ValueError(f"{name}: {len(lab)} žymių, bet {len(coords)} objektų.")
+            row = {
+                "Erdve": name,
+                "Algoritmas": "Hierarchinis (average, euclidean)",
+                "k": len(np.unique(lab)),
+                "Silhouette": round(silhouette_score(coords, lab, metric="euclidean"), 3),
+                "CH": round(calinski_harabasz_score(coords, lab), 1),
+                "DB": round(davies_bouldin_score(coords, lab), 3),
+            }
+            if name == "Originali (17D)":
+                row.update({"ARI": "atskaita", "NMI": "atskaita", "Jaccard": "atskaita"})
+            else:
+                row.update({
+                    "ARI": round(adjusted_rand_score(reference, lab), 3),
+                    "NMI": round(normalized_mutual_info_score(reference, lab), 3),
+                    "Jaccard": round(jaccard_pairs(reference, lab), 3),
+                })
+            rows.append(row)
+
+        table = pd.DataFrame(rows)
+        table.to_csv(REZ_DIR / "6_hierarchical_metrics.csv", index=False)
+        with pd.option_context("display.width", 200, "display.max_columns", None):
+            print(table.to_string(index=False))
+
+
+    main()
+
+
+# funkcijos/7_imciu_generavimas.py
 def run_7_imciu_generavimas():
     from itertools import combinations
 
@@ -2421,11 +2942,11 @@ def run_7_imciu_generavimas():
         rows.append(pd.DataFrame({"imtis": i, "indeksas": idx}))
 
     samples = pd.concat(rows, ignore_index=True)
-    samples.to_csv(SAMPLES_FILE, index=False)
+    samples.to_csv(NEW_SAMPLES_FILE, index=False)
 
     print(f"Objektu skaicius B aibeje: {n_total}")
     print(f"Imciu sk.: {N_SAMPLES}, objektu imtyje: {n_sample} ({SAMPLE_FRAC:.0%})")
-    print(f"Failas issaugotas: {SAMPLES_FILE}")
+    print(f"Failas issaugotas: {NEW_SAMPLES_FILE}")
 
     overlaps = [len(a & b) for a, b in combinations(index_sets, 2)]
     print(f"Imciu poros: {len(overlaps)}")
@@ -2437,7 +2958,7 @@ def run_7_imciu_generavimas():
         counts[f"imtis_{i}"] = y.loc[idx].value_counts()
     counts = counts.fillna(0).astype(int)
     counts.index.name = "klase"
-    counts.to_csv(CSV_DIR / "7_imciu_klases.csv")
+    counts.to_csv(REZ_DIR / "7_imciu_klases.csv")
 
     shares = counts.div(counts.sum(axis=0), axis=1) * 100
     deviation = shares.drop(columns="visa_aibe").sub(shares["visa_aibe"], axis=0).abs()
@@ -2451,10 +2972,10 @@ def run_7_imciu_generavimas():
     print("Klasiu pasiskirstymas imtyse:")
     print(counts.to_string())
     print()
-    print(f"Failas isaugotas: {CSV_DIR / '7_imciu_klases.csv'}")
+    print(f"Failas isaugotas: {REZ_DIR / '7_imciu_klases.csv'}")
 
 
-# 7_kmeans_stabilumas.py
+# funkcijos/7_kmeans_stabilumas.py
 def run_7_kmeans_stabilumas():
     from itertools import combinations
 
@@ -2564,16 +3085,16 @@ def run_7_kmeans_stabilumas():
             })
             label_rows.append(pd.DataFrame({"imtis": i, "indeksas": X.index, "klasteris": l}))
 
-        pd.concat(label_rows, ignore_index=True).to_csv(CSV_DIR / "7_kmeans_imciu_zymes.csv", index=False)
+        pd.concat(label_rows, ignore_index=True).to_csv(REZ_DIR / "7_kmeans_imciu_zymes.csv", index=False)
 
         internal = pd.DataFrame(internal_rows)
-        internal.to_csv(CSV_DIR / "7_kmeans_vidiniai_matai_imtys.csv", index=False)
+        internal.to_csv(REZ_DIR / "7_kmeans_vidiniai_matai_imtys.csv", index=False)
 
         pairs = pd.DataFrame([
             {"imtis_a": i, "imtis_b": j, **compare_pair(labels[i], labels[j])}
             for i, j in combinations(range(N_SAMPLES), 2)
         ])
-        pairs.to_csv(CSV_DIR / "7_kmeans_poru_matai.csv", index=False)
+        pairs.to_csv(REZ_DIR / "7_kmeans_poru_matai.csv", index=False)
 
         summary = {"algoritmas": "k-means", "parametrai": PARAMS, "poru_sk": len(pairs)}
         for col in EXTERNAL:
@@ -2583,7 +3104,7 @@ def run_7_kmeans_stabilumas():
         for col in INTERNAL:
             summary[f"{col}_vid"] = round(internal[col].mean(), 3)
             summary[f"{col}_sn"] = round(internal[col].std(), 3)
-        pd.DataFrame([summary]).to_csv(CSV_DIR / "7_kmeans_stabilumo_lentele.csv", index=False)
+        pd.DataFrame([summary]).to_csv(REZ_DIR / "7_kmeans_stabilumo_lentele.csv", index=False)
 
         print(f"k-means parametrai: {PARAMS}")
         print(f"Imciu sk.: {N_SAMPLES}, poru sk.: {len(pairs)}, bendru objektu poroje vidurkis: {pairs['bendri_objektai'].mean():.1f}")
@@ -2635,7 +3156,7 @@ def run_7_kmeans_stabilumas():
     main()
 
 
-# 7_dbscan_stabilumas.py
+# funkcijos/7_dbscan_stabilumas.py
 def run_7_dbscan_stabilumas():
     from itertools import combinations
 
@@ -2730,11 +3251,11 @@ def run_7_dbscan_stabilumas():
             )
 
         pd.concat(label_rows, ignore_index=True).to_csv(
-            CSV_DIR / "7_dbscan_imciu_zymes.csv", index=False
+            REZ_DIR / "7_dbscan_imciu_zymes.csv", index=False
         )
 
         internal = pd.DataFrame(internal_rows)
-        internal.to_csv(CSV_DIR / "7_dbscan_vidiniai_matai_imtys.csv", index=False)
+        internal.to_csv(REZ_DIR / "7_dbscan_vidiniai_matai_imtys.csv", index=False)
 
         pair_rows = [
             {
@@ -2745,7 +3266,7 @@ def run_7_dbscan_stabilumas():
             for sample_a, sample_b in combinations(range(N_SAMPLES), 2)
         ]
         pairs = pd.DataFrame(pair_rows)
-        pairs.to_csv(CSV_DIR / "7_dbscan_poru_matai.csv", index=False)
+        pairs.to_csv(REZ_DIR / "7_dbscan_poru_matai.csv", index=False)
 
         summary = {
             "algoritmas": "DBSCAN",
@@ -2760,7 +3281,7 @@ def run_7_dbscan_stabilumas():
             summary[f"{name}_vid"] = round(internal[name].mean(), 3)
             summary[f"{name}_sn"] = round(internal[name].std(), 3)
         pd.DataFrame([summary]).to_csv(
-            CSV_DIR / "7_dbscan_stabilumo_lentele.csv", index=False
+            REZ_DIR / "7_dbscan_stabilumo_lentele.csv", index=False
         )
 
         print(f"DBSCAN parametrai: {PARAMS}")
@@ -2856,6 +3377,251 @@ def run_7_dbscan_stabilumas():
     main()
 
 
+# funkcijos/7_hierarchical_stabilumas.py
+def run_7_hierarchical_stabilumas():
+    from itertools import combinations
+
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+
+    from scipy.cluster.hierarchy import linkage, fcluster
+    from sklearn.metrics import (
+        adjusted_rand_score,
+        normalized_mutual_info_score,
+        silhouette_score,
+        calinski_harabasz_score,
+        davies_bouldin_score,
+    )
+    from sklearn.metrics.cluster import pair_confusion_matrix
+
+
+
+    # Užfiksuoti geriausi parametrai
+    LINKAGE = "average"
+    METRIC = "euclidean"
+    K = 2
+
+    PARAMS = f"linkage={LINKAGE}, metric={METRIC}, k={K}"
+    EXTERNAL = ["ARI", "NMI", "Jaccard"]
+    INTERNAL = ["Silhouette", "CH", "DB"]
+
+
+    # Hierarchinis klasterizavimas
+    def hierarchical_clustering(X):
+        Z = linkage(X, method=LINKAGE, metric=METRIC)
+        return fcluster(Z, t=K, criterion="maxclust")
+
+
+    # Jaccard rodiklis
+    def pair_jaccard(a, b):
+        C = pair_confusion_matrix(a, b)
+        denominator = C[1, 1] + C[0, 1] + C[1, 0]
+        return C[1, 1] / denominator if denominator else np.nan
+
+
+    # Dviejų klasterizavimo rezultatų palyginimas
+    def compare_pair(la, lb):
+        common = la.index.intersection(lb.index)
+        a = la.loc[common].to_numpy()
+        b = lb.loc[common].to_numpy()
+
+        return {
+            "bendri_objektai": len(common),
+            "ARI": adjusted_rand_score(a, b),
+            "NMI": normalized_mutual_info_score(a, b),
+            "Jaccard": pair_jaccard(a, b),
+        }
+
+
+    def main():
+
+        # 1. Atskaitos klasterizavimas su visa duomenų aibe
+        X_full, _ = load_B()
+
+        reference_labels = hierarchical_clustering(X_full.to_numpy())
+
+        reference = pd.Series(
+            reference_labels,
+            index=X_full.index
+        )
+
+        labels = []
+        internal_rows = []
+        label_rows = []
+
+        # 2. Klasterizavimas su 10 bendrų imčių
+        for i in range(N_SAMPLES):
+
+            X, _ = load_B_sample(i)
+            Xv = X.to_numpy()
+
+            l = hierarchical_clustering(Xv)
+
+            labels.append(pd.Series(l, index=X.index))
+
+            unique_labels = np.unique(l)
+            sizes = np.sort(np.bincount(l)[1:])[::-1]
+
+            # Vidiniai matai
+            if len(unique_labels) >= 2 and len(unique_labels) < len(Xv):
+                silhouette = silhouette_score(Xv, l)
+                ch = calinski_harabasz_score(Xv, l)
+                db = davies_bouldin_score(Xv, l)
+            else:
+                silhouette = np.nan
+                ch = np.nan
+                db = np.nan
+
+            # Palyginimas su visos aibės rezultatu
+            vs_reference = compare_pair(reference, labels[-1])
+
+            internal_rows.append({
+                "imtis": i,
+                "Silhouette": silhouette,
+                "CH": ch,
+                "DB": db,
+                "klasteriu_dydziai": " / ".join(str(s) for s in sizes),
+                **{
+                    f"{col}_su_atskaita": vs_reference[col]
+                    for col in EXTERNAL
+                },
+            })
+
+            label_rows.append(
+                pd.DataFrame({
+                    "imtis": i,
+                    "indeksas": X.index,
+                    "klasteris": l
+                })
+            )
+
+        # 3. Išsaugomi klasterių priskyrimai
+        pd.concat(
+            label_rows,
+            ignore_index=True
+        ).to_csv(
+            REZ_DIR / "7_hierarchical_imciu_zymes.csv",
+            index=False
+        )
+
+        # 4. Vidiniai matai ir palyginimas su atskaita
+        internal = pd.DataFrame(internal_rows)
+
+        internal.to_csv(
+            REZ_DIR / "7_hierarchical_vidiniai_matai_imtys.csv",
+            index=False
+        )
+
+        # 5. Visų imčių porų palyginimas
+        pairs = pd.DataFrame([
+            {
+                "imtis_a": i,
+                "imtis_b": j,
+                **compare_pair(labels[i], labels[j])
+            }
+            for i, j in combinations(range(N_SAMPLES), 2)
+        ])
+
+        pairs.to_csv(
+            REZ_DIR / "7_hierarchical_poru_matai.csv",
+            index=False
+        )
+
+        # 6. Suvestinė lentelė
+        summary = {
+            "algoritmas": "Hierarchical clustering",
+            "parametrai": PARAMS,
+            "poru_sk": len(pairs)
+        }
+
+        for col in EXTERNAL:
+            summary[f"{col}_vid"] = round(pairs[col].mean(), 3)
+            summary[f"{col}_sn"] = round(pairs[col].std(), 3)
+            summary[f"{col}_min"] = round(pairs[col].min(), 3)
+
+        for col in INTERNAL:
+            summary[f"{col}_vid"] = round(internal[col].mean(), 3)
+            summary[f"{col}_sn"] = round(internal[col].std(), 3)
+
+        pd.DataFrame([summary]).to_csv(
+            REZ_DIR / "7_hierarchical_stabilumo_lentele.csv",
+            index=False
+        )
+
+        # 7. Rezultatų išvedimas
+        print(f"Hierarchinio klasterizavimo parametrai: {PARAMS}")
+        print(
+            f"Imčių sk.: {N_SAMPLES}, porų sk.: {len(pairs)}, "
+            f"bendrų objektų poroje vidurkis: "
+            f"{pairs['bendri_objektai'].mean():.1f}"
+        )
+
+        print("\nStabilumas, vidurkis +/- SN [min]:")
+        for col in EXTERNAL:
+            print(
+                f"  {col}: {summary[f'{col}_vid']:.3f} "
+                f"+/- {summary[f'{col}_sn']:.3f} "
+                f"[{summary[f'{col}_min']:.3f}]"
+            )
+
+        print("\nVidiniai matai per imtis, vidurkis +/- SN:")
+        for col in INTERNAL:
+            print(
+                f"  {col}: {summary[f'{col}_vid']:.3f} "
+                f"+/- {summary[f'{col}_sn']:.3f}"
+            )
+
+        ref_sizes = np.sort(np.bincount(reference_labels)[1:])[::-1]
+
+        print(
+            "\nAtskaitos suskirstymas "
+            f"(visa B aibė, {len(reference)} objektų): "
+            + " / ".join(str(s) for s in ref_sizes)
+        )
+
+        print("\nImčių palyginimas su atskaitos suskirstymu:")
+        for _, r in internal.iterrows():
+            print(
+                f"  imtis {r['imtis']}: "
+                f"ARI {r['ARI_su_atskaita']:.3f}, "
+                f"NMI {r['NMI_su_atskaita']:.3f}, "
+                f"Jaccard {r['Jaccard_su_atskaita']:.3f}, "
+                f"dydziai {r['klasteriu_dydziai']}"
+            )
+
+        # 8. Stabilumo diagrama
+        fig, ax = plt.subplots(figsize=(7, 4.5))
+
+        ax.boxplot(
+            [pairs[col].to_numpy() for col in EXTERNAL],
+            tick_labels=EXTERNAL
+        )
+
+        ax.set_ylim(0, 1.02)
+        ax.set_ylabel("Mato reikšmė")
+        ax.set_title(
+            f"Hierarchinio klasterizavimo stabilumas\n"
+            f"({N_SAMPLES} imčių po 80 %, {len(pairs)} poros)"
+        )
+
+        ax.grid(axis="y", alpha=0.3)
+        fig.tight_layout()
+
+        fig.savefig(
+            IMG_DIR / "7_hierarchical_stabilumas_boxplot.png",
+            dpi=200
+        )
+
+        plt.close(fig)
+
+        print("\nVisi rezultatai išsaugoti!")
+        print("Grafikas: img/7_hierarchical_stabilumas_boxplot.png")
+
+
+    main()
+
+# Visi skriptai priklausomybiu tvarka
 SCRIPTS = {
     "2_pca_dispersija": run_2_pca_dispersija,
     "3_aprasamoji": run_3_aprasamoji,
@@ -2865,30 +3631,73 @@ SCRIPTS = {
     "4_kmeans_full": run_4_kmeans_full,
     "4_kmeans_random_coords": run_4_kmeans_random_coords,
     "4_projekcijos": run_4_projekcijos,
+    "DBSCAN": run_DBSCAN,
+    "4_hierarchical_parametru_tyrimas": run_4_hierarchical_parametru_tyrimas,
+    "4_hierarchical_interpretacija": run_4_hierarchical_interpretacija,
     "5_kmeans_pca": run_5_kmeans_pca,
     "5_kmeans_tsne": run_5_kmeans_tsne,
     "5_kmeans_shared": run_5_kmeans_shared,
-    "DBSCAN": run_DBSCAN,
     "5_dbscan_pca": run_5_dbscan_pca,
     "5_dbscan_tsne": run_5_dbscan_tsne,
     "5_dbscan_shared": run_5_dbscan_shared,
+    "5_hierarchical_pca": run_5_hierarchical_pca,
+    "5_hierarchical_tsne": run_5_hierarchical_tsne,
+    "5_hierarchical_shared": run_5_hierarchical_shared,
     "6_kmeans_matai": run_6_kmeans_matai,
+    "6_hierarchical_matai": run_6_hierarchical_matai,
     "7_imciu_generavimas": run_7_imciu_generavimas,
     "7_kmeans_stabilumas": run_7_kmeans_stabilumas,
     "7_dbscan_stabilumas": run_7_dbscan_stabilumas,
+    "7_hierarchical_stabilumas": run_7_hierarchical_stabilumas,
 }
+
+
+def section_of(name):
+    # skyrius = failo pavadinimo prefiksas; DBSCAN.py priklauso 4 skyriui
+    return "4" if name == "DBSCAN" else name.split("_", 1)[0]
+
+
+SECTIONS = {}
+for _name in SCRIPTS:
+    SECTIONS.setdefault(section_of(_name), []).append(_name)
+
+
+USAGE = """Naudojimas:
+  python main.py all          # paleidzia visus skriptus
+  python main.py <skyrius>    # paleidzia visus skyriaus skriptus, pvz. python main.py 4
+  python main.py <skriptas>   # paleidzia viena skripta, pvz. python main.py 3_elbow
+Galima nurodyti kelis argumentus, pvz. python main.py 3 5_kmeans_pca"""
+
+
+def resolve(args):
+    selected = []
+    for arg in args:
+        arg = arg.removesuffix(".py")
+        if arg == "all":
+            names = list(SCRIPTS)
+        elif arg in SECTIONS:
+            names = SECTIONS[arg]
+        elif arg in SCRIPTS:
+            names = [arg]
+        else:
+            raise SystemExit(f"Nezinomas argumentas: {arg}\n\n{USAGE}")
+        selected += [n for n in names if n not in selected]
+    return selected
+
+
+def print_available():
+    print(USAGE)
+    print("\nSkyriai ir ju skriptai:")
+    for section, names in SECTIONS.items():
+        print(f"  {section}: {', '.join(names)}")
 
 
 if __name__ == "__main__":
     import sys
 
-    selected = sys.argv[1:]
-    if not selected:
-        print("Usage: python merged.py <name> [<name> ...] | all")
-        print("Available:", ", ".join(SCRIPTS))
+    if len(sys.argv) < 2:
+        print_available()
         sys.exit(1)
-    if selected == ["all"]:
-        selected = list(SCRIPTS)
-    for name in selected:
+    for name in resolve(sys.argv[1:]):
         print(f"\n##### {name} #####")
-        SCRIPTS[name.removesuffix(".py")]()
+        SCRIPTS[name]()

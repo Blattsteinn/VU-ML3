@@ -2,17 +2,20 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 CSV_DIR = ROOT / "csv"
 IMG_DIR = ROOT / "img"
+REZ_DIR = ROOT / "rezultatai"  # visi sugeneruoti .csv rezultatai
 IMG_DIR.mkdir(exist_ok=True)
+REZ_DIR.mkdir(exist_ok=True)
 
 RANDOM_STATE = 42
 CLASS_COL = "class"
 
 N_SAMPLES = 10
 SAMPLE_FRAC = 0.8
-SAMPLES_FILE = CSV_DIR / "7_imtys.csv"
+SAMPLES_FILE = CSV_DIR / "7_imtys.csv"  # skaitoma (csv/ tik skaitymui)
+NEW_SAMPLES_FILE = REZ_DIR / "7_imtys.csv"  # 7_imciu_generavimas iraso cia
 
 def load_B():
     # Grazinam:

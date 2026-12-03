@@ -12,7 +12,7 @@ from DBSCAN import (
     partition_comparison_metrics,
     validate_features,
 )
-from common import CSV_DIR, IMG_DIR, N_SAMPLES, load_B, load_B_sample
+from common import REZ_DIR, IMG_DIR, N_SAMPLES, load_B, load_B_sample
 
 MIN_SAMPLES, EPS = REFERENCE_PARAMETERS
 PARAMS = f"min_samples = {MIN_SAMPLES}, eps = {EPS}"
@@ -99,11 +99,11 @@ def main():
         )
 
     pd.concat(label_rows, ignore_index=True).to_csv(
-        CSV_DIR / "7_dbscan_imciu_zymes.csv", index=False
+        REZ_DIR / "7_dbscan_imciu_zymes.csv", index=False
     )
 
     internal = pd.DataFrame(internal_rows)
-    internal.to_csv(CSV_DIR / "7_dbscan_vidiniai_matai_imtys.csv", index=False)
+    internal.to_csv(REZ_DIR / "7_dbscan_vidiniai_matai_imtys.csv", index=False)
 
     pair_rows = [
         {
@@ -114,7 +114,7 @@ def main():
         for sample_a, sample_b in combinations(range(N_SAMPLES), 2)
     ]
     pairs = pd.DataFrame(pair_rows)
-    pairs.to_csv(CSV_DIR / "7_dbscan_poru_matai.csv", index=False)
+    pairs.to_csv(REZ_DIR / "7_dbscan_poru_matai.csv", index=False)
 
     summary = {
         "algoritmas": "DBSCAN",
@@ -129,7 +129,7 @@ def main():
         summary[f"{name}_vid"] = round(internal[name].mean(), 3)
         summary[f"{name}_sn"] = round(internal[name].std(), 3)
     pd.DataFrame([summary]).to_csv(
-        CSV_DIR / "7_dbscan_stabilumo_lentele.csv", index=False
+        REZ_DIR / "7_dbscan_stabilumo_lentele.csv", index=False
     )
 
     print(f"DBSCAN parametrai: {PARAMS}")

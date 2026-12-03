@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import CSV_DIR, REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K = 2
 INITS = ["random_coords", "random_partition"]

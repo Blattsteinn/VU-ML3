@@ -12,7 +12,7 @@ from sklearn.metrics import (
 )
 from sklearn.metrics.cluster import pair_confusion_matrix
 
-from common import CSV_DIR, IMG_DIR, N_SAMPLES, RANDOM_STATE, load_B, load_B_sample
+from common import REZ_DIR, IMG_DIR, N_SAMPLES, RANDOM_STATE, load_B, load_B_sample
 
 K = 2
 INIT = "random_partition"
@@ -107,16 +107,16 @@ def main():
         })
         label_rows.append(pd.DataFrame({"imtis": i, "indeksas": X.index, "klasteris": l}))
 
-    pd.concat(label_rows, ignore_index=True).to_csv(CSV_DIR / "7_kmeans_imciu_zymes.csv", index=False)
+    pd.concat(label_rows, ignore_index=True).to_csv(REZ_DIR / "7_kmeans_imciu_zymes.csv", index=False)
 
     internal = pd.DataFrame(internal_rows)
-    internal.to_csv(CSV_DIR / "7_kmeans_vidiniai_matai_imtys.csv", index=False)
+    internal.to_csv(REZ_DIR / "7_kmeans_vidiniai_matai_imtys.csv", index=False)
 
     pairs = pd.DataFrame([
         {"imtis_a": i, "imtis_b": j, **compare_pair(labels[i], labels[j])}
         for i, j in combinations(range(N_SAMPLES), 2)
     ])
-    pairs.to_csv(CSV_DIR / "7_kmeans_poru_matai.csv", index=False)
+    pairs.to_csv(REZ_DIR / "7_kmeans_poru_matai.csv", index=False)
 
     summary = {"algoritmas": "k-means", "parametrai": PARAMS, "poru_sk": len(pairs)}
     for col in EXTERNAL:
@@ -126,7 +126,7 @@ def main():
     for col in INTERNAL:
         summary[f"{col}_vid"] = round(internal[col].mean(), 3)
         summary[f"{col}_sn"] = round(internal[col].std(), 3)
-    pd.DataFrame([summary]).to_csv(CSV_DIR / "7_kmeans_stabilumo_lentele.csv", index=False)
+    pd.DataFrame([summary]).to_csv(REZ_DIR / "7_kmeans_stabilumo_lentele.csv", index=False)
 
     print(f"k-means parametrai: {PARAMS}")
     print(f"Imciu sk.: {N_SAMPLES}, poru sk.: {len(pairs)}, bendru objektu poroje vidurkis: {pairs['bendri_objektai'].mean():.1f}")

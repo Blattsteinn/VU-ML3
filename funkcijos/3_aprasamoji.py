@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K_VALUES = [2, 3, 4, 5, 6]
 K_PLOT_GROUPS = [[2, 3]]
@@ -69,7 +69,7 @@ def main():
         long.insert(0, "k", k)
         rows.append(long)
 
-    csv_path = CSV_DIR / "3_aprasomosios_medianos.csv"
+    csv_path = REZ_DIR / "3_aprasomosios_medianos.csv"
     pd.concat(rows).to_csv(csv_path, index=False)
     print(f"\nIssaugota: {csv_path.name}")
     for ks in K_PLOT_GROUPS:

@@ -8,7 +8,7 @@ from sklearn.metrics import (
     silhouette_score,
 )
 
-from common import CSV_DIR, IMG_DIR, RANDOM_STATE, load_B
+from common import REZ_DIR, IMG_DIR, RANDOM_STATE, load_B
 
 K = 2
 INITS = ["random_coords", "random_partition"]
@@ -178,9 +178,9 @@ def main():
     results, labels = run_all(Xv)
     summary = summarize(results)
 
-    results.to_csv(CSV_DIR / "4_kmeans_experiments.csv", index=False)
-    labels.to_csv(CSV_DIR / "4_kmeans_all_labels.csv", index=False)
-    summary.to_csv(CSV_DIR / "4_kmeans_init_summary.csv")
+    results.to_csv(REZ_DIR / "4_kmeans_experiments.csv", index=False)
+    labels.to_csv(REZ_DIR / "4_kmeans_all_labels.csv", index=False)
+    summary.to_csv(REZ_DIR / "4_kmeans_init_summary.csv")
     plot_params(results)
 
     print(results.rename(columns=PRINT_COLUMNS).to_string(index=False, float_format=lambda v: f"{v:.4f}"))

@@ -1,5 +1,5 @@
 img/
-csv/*
+rezultatai/
 !csv/B.csv
 !csv/B_no_outlier.csv
 !csv/7_imtys.csv
